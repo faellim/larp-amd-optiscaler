@@ -1,0 +1,79 @@
+param(
+    [string]$Destination = (Join-Path $PSScriptRoot 'install')
+)
+
+$ErrorActionPreference = 'Stop'
+$destinationPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination)
+$target = Join-Path $destinationPath 'Larp'
+if (Test-Path -LiteralPath $target) {
+    throw "A pasta $target ja existe. Escolha outro destino."
+}
+
+function Get-VerifiedArchive($url, $path, $sha256) {
+    & curl.exe --fail --location --silent --show-error --retry 2 --output $path $url
+    if ($LASTEXITCODE -ne 0) { throw "Falha ao baixar $url" }
+    if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $sha256) {
+        throw "SHA-256 invalido para $(Split-Path -Leaf $path)."
+    }
+}
+
+$tempRoot = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path.TrimEnd('\')
+$stage = Join-Path $tempRoot ('larp-optiscaler-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $stage | Out-Null
+
+try {
+    $larpArchive = Join-Path $stage 'larp.zip'
+    $optiArchive = Join-Path $stage 'optiscaler.7z'
+    $larpExtracted = Join-Path $stage 'larp'
+    $optiExtracted = Join-Path $stage 'opti'
+
+    Write-Host 'Baixando LARP v1.2.3-amd.2 e OptiScaler v0.9.5...'
+    Get-VerifiedArchive 'https://github.com/larpcity/larp/releases/download/v1.2.3-amd.2/larp-v1.2.3-amd.2-windows-amd-FULL.zip' $larpArchive 'DD933DB411AED5E8D1D5C81EFF6D22751005BE16C0721B240B7400E663DE090B'
+    Get-VerifiedArchive 'https://github.com/optiscaler/OptiScaler/releases/download/v0.9.5/Optiscaler_0.9.5-final.20261116.7z' $optiArchive '77E3ED76BED04E1FB32BACB5A72799FF172F3DA22ED5231C0CF3E84FE6761662'
+
+    Expand-Archive -LiteralPath $larpArchive -DestinationPath $larpExtracted
+    New-Item -ItemType Directory -Path $optiExtracted | Out-Null
+    & tar.exe -xf $optiArchive -C $optiExtracted
+    if ($LASTEXITCODE -ne 0) { throw 'Falha ao extrair o arquivo 7z do OptiScaler com tar.exe.' }
+
+    $larp = Join-Path $larpExtracted 'Larp'
+    $bin = Join-Path $larp 'bin'
+    if (-not (Test-Path -LiteralPath (Join-Path $bin 'larp.exe') -PathType Leaf)) {
+        throw 'O pacote oficial nao contem Larp\bin\larp.exe no caminho esperado.'
+    }
+    $components = @(
+        'D3D12_Optiscaler', 'Licenses', 'amd_fidelityfx_dx12.dll',
+        'amd_fidelityfx_upscaler_dx12.dll', 'amd_fidelityfx_framegeneration_dx12.dll',
+        'libxell.dll', 'libxess.dll', 'libxess_dx11.dll', 'libxess_fg.dll'
+    )
+    foreach ($name in ($components + @('OptiScaler.ini', 'dxgi.dll'))) {
+        if (Test-Path -LiteralPath (Join-Path $bin $name)) { throw "Arquivo em conflito: $name" }
+    }
+    foreach ($name in $components) {
+        Copy-Item -LiteralPath (Join-Path $optiExtracted $name) -Destination $bin -Recurse
+    }
+
+    $optiIni = Get-Content -LiteralPath (Join-Path $optiExtracted 'OptiScaler.ini') -Raw
+    $optiIni = $optiIni -replace '(?m)^Dx12Upscaler=auto\r?$', 'Dx12Upscaler=fsr31' -replace '(?m)^Dxgi=auto\r?$', 'Dxgi=false' -replace '(?m)^StreamlineSpoofing=auto\r?$', 'StreamlineSpoofing=false' -replace '(?m)^FGInput=auto\r?$', 'FGInput=nofg' -replace '(?m)^FGOutput=auto\r?$', 'FGOutput=nofg'
+    $fg = [regex]::new('(?ms)^(\[FrameGen\][^\r\n]*\r?\n(?:(?!^\[).)*?)^Enabled=auto\r?$')
+    $optiIni = $fg.Replace($optiIni, '${1}Enabled=false', 1)
+    Set-Content -LiteralPath (Join-Path $bin 'OptiScaler.ini') -Value $optiIni -Encoding ascii
+    Copy-Item -LiteralPath (Join-Path $optiExtracted 'OptiScaler.dll') -Destination (Join-Path $bin 'dxgi.dll')
+
+    $settings = Join-Path $larp 'data\7952987A'
+    New-Item -ItemType Directory -Force -Path $settings | Out-Null
+    @('upscaler = default', 'upscaler_mode = quality', 'frame_generation = off', 'antilag2 = on') |
+        Set-Content -LiteralPath (Join-Path $settings 'settings.ini') -Encoding ascii
+
+    New-Item -ItemType Directory -Force -Path $destinationPath | Out-Null
+    if (Test-Path -LiteralPath $target) { throw "A pasta $target ja existe." }
+    Move-Item -LiteralPath $larp -Destination $target
+    Write-Host "Instalado em $target"
+    Write-Host 'Execute configure.cmd para apontar para os arquivos do jogo e depois series-s.cmd.'
+}
+finally {
+    $resolvedStage = Resolve-Path -LiteralPath $stage -ErrorAction SilentlyContinue
+    if ($resolvedStage -and $resolvedStage.Path.StartsWith($tempRoot + '\larp-optiscaler-', [StringComparison]::OrdinalIgnoreCase)) {
+        Remove-Item -LiteralPath $resolvedStage.Path -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
