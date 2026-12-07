@@ -1,19 +1,37 @@
-# LARP AMD com OptiScaler
+# LARP Horizonte
 
-Launcher comunitário para Windows x64. Instala o **LARP v1.2.3-amd.2** e o **OptiScaler v0.9.5** e inicia o perfil Series S. O perfil inicial usa FSR Quality, AMD Anti-Lag 2 e geração de quadros desligada. Foi testado numa Radeon RX 7600.
+Launcher comunitário em português para jogar com LARP no Windows x64. Escolha sua placa, o perfil de imagem e a pasta do jogo. A geração de quadros começa desligada.
 
-## Como jogar
+[Baixar o launcher para Windows](https://github.com/faellim/larp-amd-optiscaler/releases/latest/download/LarpLauncher.exe)
 
-1. [Baixe o LarpLauncher.exe](https://github.com/faellim/larp-amd-optiscaler/releases/latest/download/LarpLauncher.exe) e coloque-o numa pasta própria em que você possa gravar arquivos.
-2. Abra o launcher e clique em **Instalar LARP + OptiScaler**. Ele baixa cerca de 200 MB dos projetos oficiais e confere o SHA-256 dos dois pacotes.
-3. Clique em **Procurar**, selecione a pasta da sua cópia do jogo que contém `game_scarlett_master.exe` e clique em **Jogar**. O primeiro início prepara o cache de shaders.
+![Janela do Horizonte com os ajustes gráficos, a pasta do jogo e os controles de save](horizonte.png)
 
-O launcher guarda a instalação em `install\Larp` ao lado do executável e lembra a pasta do jogo após a primeira partida. Se usou o instalador v1.0.0, coloque o launcher ao lado da pasta `install`. Para usar uma instalação existente que já tenha o OptiScaler como `bin\dxgi.dll`, coloque o launcher dentro da pasta `Larp`.
+## Primeira partida
 
-Durante o jogo, **Insert** abre o OptiScaler, **F9** mostra o desempenho e **F10** abre os ajustes do LARP.
+1. Guarde o executável em uma pasta própria onde você possa gravar arquivos. Se já usava a versão 1.1 deste launcher, feche a versão antiga e substitua o executável na mesma pasta.
+2. Confira a família em **Placa de vídeo**. O launcher tenta identificar a GeForce instalada e permite ajustar a seleção manualmente. Clique em **Instalar para Radeon** ou **Instalar para RTX**. O instalador baixa os arquivos oficiais e verifica seus hashes SHA-256.
+3. Clique em **Escolher pasta** e indique o diretório da sua cópia do jogo que contém `game_scarlett_master.exe`. Se já jogava em outra instalação, use **Importar save…** antes de iniciar.
+4. Escolha os ajustes e clique em **Jogar**. **F10** abre o menu do LARP, **F9** mostra o desempenho e **Insert** abre o OptiScaler no perfil Radeon.
 
-## Requisitos e código
+## Perfis gráficos
 
-Windows x64 com .NET Framework 4.x, Windows PowerShell, curl e tar com suporte a 7z. A instalação inicial precisa de internet. O código do launcher está em `Launcher.cs`. Execute `build.ps1` para gerar o executável ou `install.cmd` para usar o instalador de terminal.
+| Família selecionada | Reconstrução | Geração de quadros disponível no launcher |
+| --- | --- | --- |
+| AMD Radeon | FSR via OptiScaler 0.9.5 | Desligada, FSR 2× ou MVFG 2–6× |
+| GeForce RTX 20 / 30 | DLSS ou FSR do LARP | Desligada, FSR 2× ou MVFG 2–6× |
+| GeForce RTX 40 | DLSS ou FSR do LARP | As opções anteriores e DLSS FG 2× |
+| GeForce RTX 50 | DLSS ou FSR do LARP | As opções anteriores e DLSS FG 2–4× |
 
-Os componentes e suas licenças vêm das releases de [LarpCity](https://github.com/larpcity/larp/releases/tag/v1.2.3-amd.2) e [OptiScaler](https://github.com/optiscaler/OptiScaler/releases/tag/v0.9.5). Cada jogador fornece os próprios arquivos do jogo.
+Os dois perfis oferecem Series S e Series X, com qualidade de imagem nativa, ultra qualidade, qualidade, equilibrada ou desempenho. As opções de geração dependem da família selecionada e do suporte do driver. Se o HUD piscar, selecione **Geração de quadros → Desligada**. Você ainda pode usar o upscaling.
+
+O perfil Radeon usa o [LARP v1.2.3-amd.2](https://github.com/larpcity/larp/releases/tag/v1.2.3-amd.2) e o [OptiScaler v0.9.5](https://github.com/optiscaler/OptiScaler/releases/tag/v0.9.5). O perfil GeForce usa o [LARP v1.2.4 para NVIDIA](https://github.com/larpcity/larp/releases/tag/v1.2.4) com as bibliotecas nativas do pacote. Cada instalação tem seus próprios saves e ajustes em `install\Larp` (Radeon) ou `install-rtx\Larp` (GeForce). Se o launcher já estava dentro de uma pasta LARP compatível, pode continuar ali.
+
+## Trazer um save
+
+Com o jogo fechado e o perfil de destino instalado, clique em **Importar save…**. Selecione a pasta `Larp` da versão anterior ou atual. Também pode selecionar `data`, `7952987A` ou a própria `saves`. Para uma instalação que usava o caminho padrão do LARP fora do pacote portátil, procure em `%LOCALAPPDATA%\larp\data`.
+
+O launcher copia os perfis e slots de `data\7952987A\saves` e conserva a origem. Se já houver saves no destino, ele pede confirmação e guarda a pasta anterior em `data\7952987A\backup-…\saves`. Para voltar a esse progresso, importe a pasta `saves` do backup. **Abrir pasta do save** mostra o destino ativo. A transferência é pontual. Para migrar também o cache e as configurações de uma instalação, consulte o utilitário `update-from-old-folder.cmd` descrito nas [notas do LARP](https://github.com/larpcity/larp/releases/tag/v1.2.4).
+
+## Compilar
+
+Em Windows x64 com .NET Framework 4.x, execute `build.ps1` para gerar `LarpLauncher.exe`. A instalação usa Windows PowerShell, curl e tar (com suporte a 7z para Radeon). Para instalar pelo terminal, use `.\install.ps1 -Channel AMD` ou `.\install.ps1 -Channel RTX`. Cada jogador fornece os próprios arquivos do jogo.
