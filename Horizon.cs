@@ -62,6 +62,93 @@ internal sealed class GlowButton : Button
     }
 }
 
+internal sealed class ChoicePill : RadioButton
+{
+    bool hover;
+    internal ChoicePill(string label)
+    {
+        Text = label;
+        Appearance = Appearance.Button;
+        FlatStyle = FlatStyle.Flat;
+        DoubleBuffered = true;
+        AutoSize = false;
+        Cursor = Cursors.Hand;
+        SetStyle(ControlStyles.ResizeRedraw, true);
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; Invalidate(); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        var rect = new Rectangle(1, 1, Width - 3, Height - 3);
+        if (rect.Width < 2 || rect.Height < 2) return;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Color fill = Checked ? Night.Apricot : hover && Enabled ? Color.FromArgb(67,53,76) : Night.Field;
+        if (!Enabled) fill = Night.Field;
+        Color border = Focused && ShowFocusCues ? Color.White : Checked && Enabled ? Night.Apricot : Night.Line;
+        using (var shape = Night.Shape(rect, rect.Height / 2))
+        using (var brush = new SolidBrush(fill))
+        using (var pen = new Pen(border, Focused && ShowFocusCues ? 2 : 1)) {
+            g.FillPath(brush, shape);
+            g.DrawPath(pen, shape);
+        }
+        TextRenderer.DrawText(g, Text, Font, rect, !Enabled ? Night.Soft : Checked ? Night.Base : Night.Text,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+    }
+}
+
+internal sealed class PillGroup : Panel
+{
+    internal event EventHandler SelectionChanged;
+    internal int SelectedIndex
+    {
+        get {
+            for (int i = 0; i < Controls.Count; i++)
+                if (((RadioButton)Controls[i]).Checked) return i;
+            return -1;
+        }
+        set {
+            if (value < 0 || value >= Controls.Count) throw new ArgumentOutOfRangeException("value");
+            ((RadioButton)Controls[value]).Checked = true;
+        }
+    }
+
+    internal void SetOptions(params string[] labels)
+    {
+        SuspendLayout();
+        try {
+            while (Controls.Count > 0) Controls[Controls.Count - 1].Dispose();
+            foreach (var label in labels) {
+                var pill = new ChoicePill(label) { TabIndex = Controls.Count };
+                pill.CheckedChanged += delegate {
+                    pill.Invalidate();
+                    if (pill.Checked && SelectionChanged != null) SelectionChanged(this, EventArgs.Empty);
+                };
+                Controls.Add(pill);
+            }
+        } finally { ResumeLayout(true); }
+    }
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        int count = Controls.Count;
+        if (count == 0) return;
+        int gap = Math.Max(4, Height / 5);
+        int available = Math.Max(0, Width - (count - 1) * gap);
+        for (int i = 0; i < count; i++) {
+            int start = available * i / count;
+            int end = available * (i + 1) / count;
+            var button = Controls[i];
+            int width = end - start;
+            if (count == 1) width = Math.Min(width, TextRenderer.MeasureText(button.Text, button.Font).Width + Height);
+            button.SetBounds(start + gap * i, 0, width, Height);
+        }
+    }
+}
+
 internal sealed class NightCard : Panel
 {
     internal NightCard() { BackColor=Night.Surface; DoubleBuffered=true; }

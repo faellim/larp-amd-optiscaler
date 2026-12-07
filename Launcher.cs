@@ -11,8 +11,11 @@ using System.Windows.Forms;
 internal sealed class Launcher : Form
 {
     readonly string home;
-    readonly ComboBox gpu = new NightChoice(), scaler = new NightChoice(), mode = new NightChoice(),
-        generator = new NightChoice(), factor = new NightChoice(), console = new NightChoice();
+    readonly PillGroup gpu = new PillGroup(), console = new PillGroup(), scaler = new PillGroup(),
+        generator = new PillGroup(), factor = new PillGroup();
+    readonly ComboBox mode = new NightChoice();
+    int Family { get { return Profiles.FamilyForSeries(gpu.SelectedIndex); } }
+    int Multiplier { get { return generator.SelectedIndex > 0 ? factor.SelectedIndex + 2 : 1; } }
     readonly TextBox game = new TextBox();
     readonly Button action = new GlowButton("\uE768"), import = new GlowButton("\uE8B5"), openSave = new GlowButton("\uE838");
     readonly Button copy = new GlowButton("\uE8C8"), defaults = new GlowButton("\uE777");
@@ -37,7 +40,7 @@ internal sealed class Launcher : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI",10);
         BackColor = Night.Base; ForeColor = Night.Text;
-        ClientSize = new Size(840, 670);
+        ClientSize = new Size(840, 730);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -50,19 +53,19 @@ internal sealed class Launcher : Form
         Place(page,header,0,0,840,114);
         Caption(header,"L A R P",27,15,130,23,10,Night.Apricot,true);
         Caption(header,"Horizonte",24,37,355,66,33,Color.White,true);
-        Place(page,controls,0,114,840,468);
+        Place(page,controls,0,114,840,528);
         Caption(controls,"Perfil gráfico",26,11,235,35,18,Night.Text,true);
         Place(controls,runtime,347,18,464,25);
         runtime.TextAlign=ContentAlignment.MiddleRight; runtime.ForeColor=Night.Soft;
 
         var left=new NightCard(); var right=new NightCard();
-        Place(controls,left,26,56,385,178); Place(controls,right,424,56,390,178);
-        Choice(left,"Placa de vídeo",gpu,16,10,353);
-        Choice(left,"Reconstrução de imagem",scaler,16,63,353);
-        Choice(left,"Qualidade da imagem",mode,16,116,353);
-        Choice(right,"Geração de quadros",generator,16,10,358);
-        Choice(right,"Multiplicador",factor,16,63,159);
-        Choice(right,"Console",console,190,63,184);
+        Choice(controls,"Placa de vídeo",gpu,26,49,788);
+        Place(controls,left,26,116,385,178); Place(controls,right,424,116,390,178);
+        Choice(left,"Reconstrução de imagem",scaler,16,8,353);
+        Choice(left,"Qualidade da imagem",mode,16,66,353);
+        Choice(left,"Console",console,16,118,353);
+        Choice(right,"Geração de quadros",generator,16,8,358);
+        Choice(right,"Multiplicador",factor,16,66,358);
         StyleButton(right,defaults,"Restaurar perfil",16,126,168,36,false);
         defaults.Click += delegate {
             scaler.SelectedIndex=0; mode.SelectedIndex=0; generator.SelectedIndex=0; console.SelectedIndex=0;
@@ -70,9 +73,9 @@ internal sealed class Launcher : Form
         };
         tips.SetToolTip(generator,"Se o minimapa piscar, experimente desligar a geração de quadros.");
         tips.SetToolTip(defaults,"Qualidade, Series S e geração de quadros desligada.");
-        Caption(controls,"Jogo e progresso",26,242,380,38,18,Night.Text,true);
+        Caption(controls,"Jogo e progresso",26,302,380,38,18,Night.Text,true);
         var library=new NightCard();
-        Place(controls,library,26,287,788,165);
+        Place(controls,library,26,347,788,165);
         Caption(library,"Pasta do jogo",16,12,320,20,10,Night.Text,true);
         var input=new Panel { BackColor=Night.Field };
         Place(library,input,16,39,597,32);
@@ -99,7 +102,7 @@ internal sealed class Launcher : Form
             Directory.CreateDirectory(folder); Process.Start("explorer.exe", Arg(folder));
         }); };
         var footer=new Panel { BackColor=Color.FromArgb(34,28,42) };
-        Place(page,footer,0,582,840,88);
+        Place(page,footer,0,642,840,88);
         var rule=new Panel { BackColor=Night.Line };Place(footer,rule,0,0,840,1);
         status.ForeColor=Night.Text; status.TextAlign=ContentAlignment.MiddleLeft;
         Place(footer,status,27,8,468,68);
@@ -107,14 +110,11 @@ internal sealed class Launcher : Form
         Place(footer,progress,27,76,452,4); progress.Visible=false;
         action.Click += delegate { StartAction(); };
 
-        gpu.Items.AddRange(Profiles.Families); mode.Items.AddRange(Profiles.Modes);
-        console.Items.AddRange(new[]{"Series S","Series X"});
-        generator.SelectedIndexChanged += delegate { RefreshFactors(); };
-        gpu.SelectedIndexChanged += delegate { LoadFamily(); };
-        var prefs = Profiles.Read(Prefs);
-        int family;
-        if (!int.TryParse(Value(prefs,"family",""),out family) || family < 0 || family >= gpu.Items.Count) family = Profiles.Detect();
-        gpu.SelectedIndex = family;
+        gpu.SetOptions(Profiles.SeriesNames); mode.Items.AddRange(Profiles.Modes);
+        console.SetOptions("Series S","Series X");
+        generator.SelectionChanged += delegate { RefreshFactors(); };
+        gpu.SelectionChanged += delegate { LoadFamily(); };
+        gpu.SelectedIndex = Profiles.RestoreSeries(Profiles.Read(Prefs));
         timer.Interval = 350; timer.Tick += delegate { CheckWorker(); };
         FormClosing += delegate(object sender,FormClosingEventArgs e) {
             if (worker != null && installing && !worker.HasExited) {
@@ -131,10 +131,11 @@ internal sealed class Launcher : Form
             Font=new Font("Segoe UI",size,bold ? FontStyle.Bold : FontStyle.Regular), UseMnemonic=false };
         Place(parent,label,x,y,w,h);
     }
-    static void Choice(Control parent,string title,ComboBox box,int x,int y,int w)
+    static void Choice(Control parent,string title,Control box,int x,int y,int w)
     {
         Caption(parent,title,x,y,w,19,9,Night.Soft,false);
-        Place(parent,box,x,y+20,w,29);
+        box.AccessibleName=title;
+        Place(parent,box,x,y+20,w,box is PillGroup ? 34 : 29);
     }
     static void StyleButton(Control parent,Button b,string title,int x,int y,int w,int h,bool primary)
     {
@@ -153,34 +154,35 @@ internal sealed class Launcher : Form
     }
     void RefreshFactors()
     {
-        var old = factor.Text;
-        factor.Items.Clear();
-        int max = Profiles.MaxFactor(GeneratorKey(),gpu.SelectedIndex);
-        if (max == 1) factor.Items.Add("1×");
-        else for (int i=2; i<=max; i++) factor.Items.Add(i+"×");
-        SelectValue(factor,factor.Items.IndexOf(old)); factor.Enabled = max > 2;
+        int previous = factor.SelectedIndex;
+        int max = Profiles.MaxFactor(GeneratorKey(), Family);
+        string[] labels = max == 1 ? new[]{"1×"} : Enumerable.Range(2,max-1).Select(n => n+"×").ToArray();
+        factor.SetOptions(labels);
+        factor.SelectedIndex = Math.Max(0, Math.Min(previous, labels.Length-1));
+        factor.Enabled = labels.Length > 1;
     }
     void LoadFamily()
     {
-        root = Profiles.InstallRoot(home,gpu.SelectedIndex);
+        root = Profiles.InstallRoot(home,Family);
         var save=Path.Combine(Profiles.ProfileDir(root),"saves");
         string channelFolder=Amd ? "install" : "install-rtx";
         savePath.Text=(string.Equals(root.TrimEnd('\\'),home.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase) ? "" : channelFolder+"\\Larp\\")+"data\\"+Profiles.Title+"\\saves";
         tips.SetToolTip(savePath,save);
         runtime.Text = Amd ? "Radeon   /   OptiScaler 0.9.5   ·   LARP v1.2.3-amd.2" : "GeForce   /   DLSS e FSR nativos   ·   LARP v1.2.4";
-        scaler.Items.Clear();
-        scaler.Items.AddRange(Amd ? new[]{"FSR via OptiScaler"} : new[]{"NVIDIA DLSS","AMD FSR"});
+        scaler.SetOptions(Amd ? new[]{"FSR via OptiScaler"} : new[]{"NVIDIA DLSS","AMD FSR"});
         scaler.Enabled = !Amd;
-        generator.Items.Clear(); generator.Items.AddRange(new[]{"Desligada","FSR Frame Generation","MVFG"});
-        if (gpu.SelectedIndex >= 2) generator.Items.Add("NVIDIA DLSS Frame Generation");
+        generator.SetOptions(Family >= 2 ? new[]{"Desligada","FSR","MVFG","DLSS"} : new[]{"Desligada","FSR","MVFG"});
         var ini = Profiles.Read(Settings);
-        SelectValue(scaler,!Amd && Value(ini,"upscaler","")=="fsr" ? 1 : 0);
+        scaler.SelectedIndex = !Amd && Value(ini,"upscaler","")=="fsr" ? 1 : 0;
         SelectValue(mode,Array.IndexOf(Profiles.ModeKeys,Value(ini,"upscaler_mode","quality")));
         string multiple = Value(ini,"frame_generation","off");
         string gen = Value(ini,"frame_generator","default");
-        SelectValue(generator, multiple=="off" || multiple=="default" ? 0 : Array.IndexOf(new[]{"default","fsr","mvfg","dlss"},gen));
-        SelectValue(factor,factor.Items.IndexOf(multiple.Replace("x","×")));
-        SelectValue(console,Value(Profiles.Read(Prefs),Amd ? "console_amd" : "console_rtx","s")=="x" ? 1 : 0);
+        int backend = Array.IndexOf(new[]{"default","fsr","mvfg","dlss"},gen);
+        generator.SelectedIndex = multiple!="off" && multiple!="default" && backend>0 && backend<generator.Controls.Count ? backend : 0;
+        int savedFactor;
+        if (int.TryParse(multiple.TrimEnd('x'),out savedFactor) && savedFactor >= 2 && savedFactor-2 < factor.Controls.Count)
+            factor.SelectedIndex = savedFactor-2;
+        console.SelectedIndex = Value(Profiles.Read(Prefs),Amd ? "console_amd" : "console_rtx","s")=="x" ? 1 : 0;
         var saved = Path.Combine(root,"game-dir.txt");
         if (File.Exists(saved)) game.Text = File.ReadAllText(saved).Trim();
         RefreshAction();
@@ -238,7 +240,7 @@ internal sealed class Launcher : Form
             installing = !Installed();
             string args;
             Profiles.Update(Prefs,new Dictionary<string,string> {
-                {"family",gpu.SelectedIndex.ToString()},{Amd ? "console_amd" : "console_rtx",console.SelectedIndex==1 ? "x" : "s"} });
+                {"family",Family.ToString()},{"gpu_series",Profiles.SeriesKeys[gpu.SelectedIndex]},{Amd ? "console_amd" : "console_rtx",console.SelectedIndex==1 ? "x" : "s"} });
             if (installing) {
                 if (Directory.Exists(root)) throw new IOException("A pasta já contém uma instalação incompleta: " + root);
                 helper=Path.Combine(Path.GetTempPath(),"larp-install-"+Guid.NewGuid().ToString("N")+".ps1");
@@ -254,7 +256,7 @@ internal sealed class Launcher : Form
                     {"upscaler",Amd ? "default" : scaler.SelectedIndex==0 ? "dlss" : "fsr"},
                     {"upscaler_mode",Profiles.ModeKeys[mode.SelectedIndex]},
                     {"frame_generator",GeneratorKey()},
-                    {"frame_generation",generator.SelectedIndex==0 ? "off" : factor.Text.Replace("×","x")}
+                    {"frame_generation",generator.SelectedIndex==0 ? "off" : Multiplier+"x"}
                 });
                 args="-File "+Arg(Path.Combine(root,@"bin\launch.ps1"))+(console.SelectedIndex==0 ? " -SeriesS" : "");
             }

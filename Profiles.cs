@@ -9,11 +9,36 @@ using System.Text.RegularExpressions;
 internal static class Profiles
 {
     internal const string Title = "7952987A";
-    internal static readonly string[] Families = { "AMD Radeon", "GeForce RTX 20 / 30", "GeForce RTX 40", "GeForce RTX 50" };
+    internal static readonly string[] SeriesNames = { "AMD Radeon", "RTX 20", "RTX 30", "RTX 40", "RTX 50" };
+    internal static readonly string[] SeriesKeys = { "radeon", "rtx20", "rtx30", "rtx40", "rtx50" };
+
+    // Earlier releases stored four capability families, with one shared ID for RTX 20 and 30.
+    internal static int FamilyForSeries(int series)
+    {
+        return series < 2 ? series : series - 1;
+    }
+
+    internal static int RestoreSeries(Dictionary<string,string> prefs)
+    {
+        string value;
+        if (prefs.TryGetValue("gpu_series",out value)) {
+            int series = Array.IndexOf(SeriesKeys,value);
+            if (series >= 0) return series;
+        }
+        if (prefs.TryGetValue("family",out value)) {
+            switch (value) {
+                case "0": return 0;
+                case "1": return DetectSeries()==2 ? 2 : 1;
+                case "2": return 3;
+                case "3": return 4;
+            }
+        }
+        return DetectSeries();
+    }
     internal static readonly string[] Modes = { "Qualidade", "Ultra qualidade", "Equilibrado", "Desempenho", "Nativo" };
     internal static readonly string[] ModeKeys = { "quality", "ultra quality", "balanced", "performance", "native" };
 
-    internal static int Detect()
+    static int DetectSeries()
     {
         try {
             using (var search = new ManagementObjectSearcher("SELECT Name FROM Win32_VideoController"))
@@ -22,7 +47,7 @@ internal static class Profiles
                     var match = Regex.Match(Convert.ToString(card["Name"]), @"GeForce\s+RTX\s+(20|30|40|50)\d{2}", RegexOptions.IgnoreCase);
                     if (match.Success) {
                         var family = match.Groups[1].Value;
-                        return family == "50" ? 3 : family == "40" ? 2 : 1;
+                        return Array.IndexOf(SeriesKeys,"rtx"+family);
                     }
                 }
             }
