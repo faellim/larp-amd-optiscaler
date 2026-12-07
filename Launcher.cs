@@ -8,6 +8,11 @@ using System.Reflection;
 using System.Text;
 using System.Windows.Forms;
 
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
+[assembly: AssemblyProduct("LARP Horizonte")]
+[assembly: AssemblyTitle("LARP Horizonte")]
+
 internal sealed class Launcher : Form
 {
     readonly string home;
@@ -28,7 +33,17 @@ internal sealed class Launcher : Form
     readonly StringBuilder errors = new StringBuilder();
     Process worker;
     string helper, root;
-    bool installing;
+    bool installing, importing, binding, ready;
+    string phase, lastGame;
+    sealed class Draft {
+        internal readonly Dictionary<string,string> Graphics = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        internal string Folder;
+        internal int? ConsoleIndex;
+    }
+    readonly Dictionary<string,Draft> drafts = new Dictionary<string,Draft>(StringComparer.OrdinalIgnoreCase);
+    Draft draft;
+    const string Custom = "F10";
+    int backendCount;
     bool Amd { get { return gpu.SelectedIndex == 0; } }
     string Settings { get { return Path.Combine(Profiles.ProfileDir(root), "settings.ini"); } }
     string Prefs { get { return Path.Combine(home, "launcher.ini"); } }
@@ -36,7 +51,7 @@ internal sealed class Launcher : Form
     internal Launcher(string directory)
     {
         home = Path.GetFullPath(directory);
-        Text = "LARP Horizonte";
+        Text = "LARP Horizonte 1.5.0";
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI",10);
         BackColor = Night.Base; ForeColor = Night.Text;
@@ -69,6 +84,9 @@ internal sealed class Launcher : Form
         StyleButton(right,defaults,"Restaurar perfil",16,126,168,36,false);
         defaults.Click += delegate {
             scaler.SelectedIndex=0; mode.SelectedIndex=0; generator.SelectedIndex=0; console.SelectedIndex=0;
+            draft.Graphics["upscaler"]=Amd ? "default" : "dlss";
+            draft.Graphics["upscaler_mode"]="quality";
+            draft.Graphics["frame_generation"]="off"; draft.Graphics["frame_generator"]="default";
             status.Text=Installed() ? "Perfil padrão selecionado. Clique em Jogar para aplicar." : "Perfil padrão selecionado. Instale o LARP para continuar.";
         };
         tips.SetToolTip(generator,"Se o minimapa piscar, experimente desligar a geração de quadros.");
@@ -112,13 +130,43 @@ internal sealed class Launcher : Form
 
         gpu.SetOptions(Profiles.SeriesNames); mode.Items.AddRange(Profiles.Modes);
         console.SetOptions("Series S","Series X");
-        generator.SelectionChanged += delegate { RefreshFactors(); };
+        scaler.SelectionChanged += delegate {
+            if (binding) return;
+            if (scaler.Controls[scaler.SelectedIndex].Text==Custom) draft.Graphics.Remove("upscaler");
+            else draft.Graphics["upscaler"]=scaler.SelectedIndex==0 ? (Amd ? "default":"dlss") : "fsr";
+        };
+        mode.SelectedIndexChanged += delegate {
+            if (!binding && mode.SelectedIndex >= 0 && mode.SelectedIndex < Profiles.ModeKeys.Length)
+                draft.Graphics["upscaler_mode"]=Profiles.ModeKeys[mode.SelectedIndex];
+            else if (!binding) draft.Graphics.Remove("upscaler_mode");
+        };
+        console.SelectionChanged += delegate { if (!binding) draft.ConsoleIndex=console.SelectedIndex; };
+        game.TextChanged += delegate {
+            if (!binding && draft!=null) { draft.Folder=game.Text; lastGame=game.Text; RefreshButton(); }
+        };
+        generator.SelectionChanged += delegate {
+            if (binding) return;
+            int previous = factor.SelectedIndex;
+            binding=true;
+            try { RefreshFactors(previous); } finally { binding=false; }
+            if (generator.SelectedIndex >= backendCount) {
+                draft.Graphics.Remove("frame_generator"); draft.Graphics.Remove("frame_generation");
+            } else {
+                draft.Graphics["frame_generation"]=generator.SelectedIndex==0 ? "off" : Multiplier+"x";
+                if (generator.SelectedIndex!=0) draft.Graphics["frame_generator"]=GeneratorKey();
+                else draft.Graphics.Remove("frame_generator");
+            }
+        };
+        factor.SelectionChanged += delegate {
+            if (!binding && generator.SelectedIndex>0 && generator.SelectedIndex<backendCount)
+                draft.Graphics["frame_generation"]=Multiplier+"x";
+        };
         gpu.SelectionChanged += delegate { LoadFamily(); };
         gpu.SelectedIndex = Profiles.RestoreSeries(Profiles.Read(Prefs));
         timer.Interval = 350; timer.Tick += delegate { CheckWorker(); };
         FormClosing += delegate(object sender,FormClosingEventArgs e) {
-            if (worker != null && installing && !worker.HasExited) {
-                e.Cancel=true; status.Text="Aguarde o término da instalação para fechar.";
+            if (importing || (worker != null && installing && !worker.HasExited)) {
+                e.Cancel=true; status.Text="Aguarde a conclusão para fechar.";
             }
         };
     }
@@ -146,15 +194,15 @@ internal sealed class Launcher : Form
     }
     static string Value(Dictionary<string,string> entries,string key,string fallback)
     { string value; return entries.TryGetValue(key,out value) ? value : fallback; }
-    static void SelectValue(ComboBox box, int index)
-    { box.SelectedIndex = index >= 0 && index < box.Items.Count ? index : 0; }
     string GeneratorKey()
     {
         return generator.SelectedIndex < 1 ? "default" : new[]{"default","fsr","mvfg","dlss"}[generator.SelectedIndex];
     }
-    void RefreshFactors()
+    void RefreshFactors(int previous)
     {
-        int previous = factor.SelectedIndex;
+        if (generator.SelectedIndex >= backendCount) {
+            factor.SetOptions(Custom); factor.SelectedIndex=0; factor.Enabled=false; return;
+        }
         int max = Profiles.MaxFactor(GeneratorKey(), Family);
         string[] labels = max == 1 ? new[]{"1×"} : Enumerable.Range(2,max-1).Select(n => n+"×").ToArray();
         factor.SetOptions(labels);
@@ -163,30 +211,63 @@ internal sealed class Launcher : Form
     }
     void LoadFamily()
     {
-        root = Profiles.InstallRoot(home,Family);
-        var save=Path.Combine(Profiles.ProfileDir(root),"saves");
-        string channelFolder=Amd ? "install" : "install-rtx";
-        savePath.Text=(string.Equals(root.TrimEnd('\\'),home.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase) ? "" : channelFolder+"\\Larp\\")+"data\\"+Profiles.Title+"\\saves";
-        tips.SetToolTip(savePath,save);
-        runtime.Text = Amd ? "Radeon   /   OptiScaler 0.9.5   ·   LARP v1.2.3-amd.2" : "GeForce   /   DLSS e FSR nativos   ·   LARP v1.2.4";
-        scaler.SetOptions(Amd ? new[]{"FSR via OptiScaler"} : new[]{"NVIDIA DLSS","AMD FSR"});
-        scaler.Enabled = !Amd;
-        generator.SetOptions(Family >= 2 ? new[]{"Desligada","FSR","MVFG","DLSS"} : new[]{"Desligada","FSR","MVFG"});
-        var ini = Profiles.Read(Settings);
-        scaler.SelectedIndex = !Amd && Value(ini,"upscaler","")=="fsr" ? 1 : 0;
-        SelectValue(mode,Array.IndexOf(Profiles.ModeKeys,Value(ini,"upscaler_mode","quality")));
-        string multiple = Value(ini,"frame_generation","off");
-        string gen = Value(ini,"frame_generator","default");
-        int backend = Array.IndexOf(new[]{"default","fsr","mvfg","dlss"},gen);
-        generator.SelectedIndex = multiple!="off" && multiple!="default" && backend>0 && backend<generator.Controls.Count ? backend : 0;
-        int savedFactor;
-        if (int.TryParse(multiple.TrimEnd('x'),out savedFactor) && savedFactor >= 2 && savedFactor-2 < factor.Controls.Count)
-            factor.SelectedIndex = savedFactor-2;
-        console.SelectedIndex = Value(Profiles.Read(Prefs),Amd ? "console_amd" : "console_rtx","s")=="x" ? 1 : 0;
-        var saved = Path.Combine(root,"game-dir.txt");
-        if (File.Exists(saved)) game.Text = File.ReadAllText(saved).Trim();
+        binding=true;
+        try {
+            root = Profiles.InstallRoot(home,Family);
+            if (!drafts.TryGetValue(root,out draft)) drafts[root]=draft=new Draft();
+            var save=Path.Combine(Profiles.ProfileDir(root),"saves");
+            string channelFolder=Amd ? "install" : "install-rtx";
+            savePath.Text=(string.Equals(root.TrimEnd('\\'),home.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase) ? "" : channelFolder+"\\Larp\\")+"data\\"+Profiles.Title+"\\saves";
+            tips.SetToolTip(savePath,save);
+            runtime.Text=Amd ? "Radeon   /   OptiScaler 0.9.5   ·   LARP v1.2.3-amd.2" : "GeForce   /   DLSS e FSR nativos   ·   LARP v1.2.4";
+            var ini=Profiles.Read(Settings);
+            foreach (var edit in draft.Graphics) ini[edit.Key]=edit.Value;
+            string sr=Value(ini,"upscaler",Amd ? "default":"dlss");
+            var scaleKeys=Amd ? new[]{"default"} : new[]{"dlss","fsr"};
+            var scales=Amd ? new[]{"FSR via OptiScaler"} : new[]{"NVIDIA DLSS","AMD FSR"};
+            LoadPills(scaler,scales,Array.IndexOf(scaleKeys,sr),sr);
+            scaler.Enabled=scaler.Controls.Count>1;
+            string quality=Value(ini,"upscaler_mode","quality");
+            int q=Array.IndexOf(Profiles.ModeKeys,quality);
+            mode.Items.Clear(); mode.Items.AddRange(Profiles.Modes);
+            if (q<0) q=mode.Items.Add("F10 · "+quality);
+            mode.SelectedIndex=q;
+            string multiple=Value(ini,"frame_generation","off"), gen=Value(ini,"frame_generator","default");
+            var backends=Family>=2 ? new[]{"Desligada","FSR","MVFG","DLSS"} : new[]{"Desligada","FSR","MVFG"};
+            backendCount=backends.Length;
+            int index=Array.IndexOf(new[]{"default","fsr","mvfg","dlss"},gen);
+            int n=1;
+            if (index>=backendCount && draft.Graphics.ContainsKey("frame_generator")) {
+                multiple="off"; draft.Graphics["frame_generation"]="off"; draft.Graphics.Remove("frame_generator");
+            }
+            if (multiple=="off") index=0;
+            else if (index<=0 || index>=backendCount || !int.TryParse(multiple.TrimEnd('x'),out n) || n<2) index=-1;
+            else if (n>Profiles.MaxFactor(gen,Family)) {
+                if (draft.Graphics.ContainsKey("frame_generation")) {
+                    n=Profiles.MaxFactor(gen,Family); draft.Graphics["frame_generation"]=n+"x";
+                } else index=-1;
+            }
+            LoadPills(generator,backends,index,gen+" · "+multiple);
+            RefreshFactors(n-2);
+            console.SelectedIndex=draft.ConsoleIndex ?? (Value(Profiles.Read(Prefs),Amd ? "console_amd" : "console_rtx","s")=="x" ? 1 : 0);
+            var saved=Path.Combine(root,"game-dir.txt");
+            game.Text=draft.Folder ?? (File.Exists(saved) ? File.ReadAllText(saved).Trim() : lastGame ?? "");
+            if (GameReady()) lastGame=game.Text;
+        } finally { binding=false; }
         RefreshAction();
     }
+    void LoadPills(PillGroup group,string[] labels,int index,string raw)
+    {
+        if (index<0) labels=labels.Concat(new[]{Custom}).ToArray();
+        group.SetOptions(labels);
+        group.SelectedIndex=index<0 ? labels.Length-1 : index;
+        if (index<0) {
+            var custom=group.Controls[group.SelectedIndex];
+            custom.AccessibleDescription="Personalizado no LARP: "+raw;
+            tips.SetToolTip(custom,custom.AccessibleDescription);
+        }
+    }
+
     string Browse(string description,string start)
     {
         using (var dlg = new FolderBrowserDialog { Description=description, ShowNewFolderButton=false }) {
@@ -195,38 +276,57 @@ internal sealed class Launcher : Form
         }
     }
     void Guard(Action run) { try { run(); } catch (Exception ex) { status.Text=ex.Message; } }
-    static void RequireIdle()
+    async void ImportSave()
     {
-        var processes = Process.GetProcessesByName("larp");
-        try { if (processes.Length>0) throw new IOException("Feche o LARP antes de continuar."); }
-        finally { foreach (var p in processes) p.Dispose(); }
-    }
-    void ImportSave()
-    {
-        Guard(delegate {
-            RequireIdle();
+        try {
+            Profiles.RequireIdle();
             var selection=Browse("Escolha a instalação antiga ou atual do LARP, ou a pasta de saves.","");
             if (selection==null) return;
+            SaveImport.Recover(root);
             var from=SaveImport.Find(selection);
             var to=Path.Combine(Profiles.ProfileDir(root),"saves");
             if (!from.Equals(to,StringComparison.OrdinalIgnoreCase) && Directory.Exists(to) &&
                 MessageBox.Show(this,"Importar de " + from + "?\n\nO progresso atual será guardado em uma pasta de backup.",Text,MessageBoxButtons.OKCancel,MessageBoxIcon.Question)!=DialogResult.OK) return;
-            RequireIdle();
-            UseWaitCursor=true;
-            try { status.Text=SaveImport.Copy(from,root); } finally { UseWaitCursor=false; }
-        });
+            Profiles.RequireIdle();
+            var target=root;
+            importing=true; UseWaitCursor=true; controls.Enabled=action.Enabled=false;
+            status.Text="Verificando e importando o save…";
+            status.Text=await System.Threading.Tasks.Task.Run(()=>SaveImport.Copy(from,target));
+        } catch (Exception ex) { status.Text=ex.Message; }
+        finally { importing=false; UseWaitCursor=false; controls.Enabled=action.Enabled=true; }
     }
     bool Installed()
     {
-        return File.Exists(Path.Combine(root,@"bin\larp.exe")) && File.Exists(Path.Combine(root,@"bin\launch.ps1")) &&
-            (!Amd || File.Exists(Path.Combine(root,@"bin\dxgi.dll")));
+        var bin=Path.Combine(root,"bin");
+        var common=new[]{ "larp.exe","launch.ps1",@"D3D12\D3D12Core.dll",@"fsr\amd_fidelityfx_loader_dx12.dll",
+            @"fsr\amd_fidelityfx_framegeneration_dx12.dll",@"fsr\amd_fidelityfx_upscaler_dx12.dll" };
+        var channel=Amd ? new[]{"dxgi.dll","OptiScaler.ini","amd_fidelityfx_dx12.dll","amd_fidelityfx_upscaler_dx12.dll",
+            "amd_fidelityfx_framegeneration_dx12.dll",@"D3D12_Optiscaler\D3D12Core.dll"} :
+            new[]{@"dlss\nvngx_dlss.dll",@"dlss\nvngx_dlssg.dll"};
+        return common.Concat(channel).All(name=>{
+            var file=new FileInfo(Path.Combine(bin,name)); return file.Exists && file.Length>0;
+        });
+    }
+    string GameFolder { get { return game.Text.Trim().Trim('"'); } }
+    bool GameReady() {
+        try { return GameFolder.Length>0 && File.Exists(Path.Combine(GameFolder,"game_scarlett_master.exe")); }
+        catch (ArgumentException) { return false; }
+    }
+    void RefreshButton()
+    {
+        if (ready) {
+            action.Text=GameReady() ? "Jogar" : "Escolher pasta do jogo";
+            ((GlowButton)action).Glyph=GameReady() ? "\uE768" : "\uE8B7";
+        } else {
+            action.Text=Directory.Exists(root) ? "Reparar instalação" : Amd ? "Instalar para Radeon" : "Instalar para RTX";
+            ((GlowButton)action).Glyph="\uE896";
+        }
     }
     void RefreshAction()
     {
-        bool ready=Installed();
-        action.Text=ready ? "Jogar" : Amd ? "Instalar para Radeon" : "Instalar para RTX";
-        ((GlowButton)action).Glyph=ready ? "\uE768" : "\uE896";
-        status.Text=ready ? "LARP instalado. Confira a pasta do jogo e clique em Jogar." : "Instale o LARP para a placa selecionada.";
+        ready=Installed();
+        RefreshButton();
+        status.Text=ready ? "LARP instalado." : Directory.Exists(root) ? "Faltam componentes do LARP. Repare para continuar." : "Instale o LARP para a placa selecionada.";
         controls.Enabled=action.Enabled=true; import.Enabled=openSave.Enabled=ready; progress.Visible=false;
     }
 
@@ -236,34 +336,37 @@ internal sealed class Launcher : Form
     {
         if (worker != null) return;
         try {
-            RequireIdle();
+            Profiles.RequireIdle();
             installing = !Installed();
             string args;
-            Profiles.Update(Prefs,new Dictionary<string,string> {
-                {"family",Family.ToString()},{"gpu_series",Profiles.SeriesKeys[gpu.SelectedIndex]},{Amd ? "console_amd" : "console_rtx",console.SelectedIndex==1 ? "x" : "s"} });
             if (installing) {
-                if (Directory.Exists(root)) throw new IOException("A pasta já contém uma instalação incompleta: " + root);
                 helper=Path.Combine(Path.GetTempPath(),"larp-install-"+Guid.NewGuid().ToString("N")+".ps1");
                 using (var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("install.ps1"))
                 using (var output=new FileStream(helper,FileMode.CreateNew,FileAccess.Write)) input.CopyTo(output);
-                args="-File "+Arg(helper)+" -Channel "+(Amd ? "AMD" : "RTX")+" -Destination "+Arg(Path.GetDirectoryName(root));
+                args="-File "+Arg(helper)+" -Channel "+(Amd ? "AMD" : "RTX")+" -Destination "+Arg(Path.GetDirectoryName(root.TrimEnd(Path.DirectorySeparatorChar))) +
+                    (Directory.Exists(root) ? " -RepairRoot "+Arg(root.TrimEnd(Path.DirectorySeparatorChar)) : "");
             } else {
-                var folder=game.Text.Trim().Trim('"');
-                if (folder.Length==0 || !File.Exists(Path.Combine(folder,"game_scarlett_master.exe")))
-                    throw new IOException("Selecione a pasta que contém game_scarlett_master.exe.");
-                Profiles.AtomicText(Path.Combine(root,"game-dir.txt"),Path.GetFullPath(folder)+Environment.NewLine,true);
-                Profiles.Update(Settings,new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
-                    {"upscaler",Amd ? "default" : scaler.SelectedIndex==0 ? "dlss" : "fsr"},
-                    {"upscaler_mode",Profiles.ModeKeys[mode.SelectedIndex]},
-                    {"frame_generator",GeneratorKey()},
-                    {"frame_generation",generator.SelectedIndex==0 ? "off" : Multiplier+"x"}
-                });
-                args="-File "+Arg(Path.Combine(root,@"bin\launch.ps1"))+(console.SelectedIndex==0 ? " -SeriesS" : "");
+                if (!GameReady()) {
+                    var selected=Browse("Escolha a pasta que contém game_scarlett_master.exe",GameFolder);
+                    if (selected!=null) {
+                        game.Text=selected;
+                        status.Text=GameReady() ? "Pasta selecionada. Clique em Jogar." : "O executável do jogo não foi encontrado nesta pasta.";
+                    }
+                    return;
+                }
+                SaveImport.Recover(root);
+                var folder=Path.GetFullPath(GameFolder);
+                Profiles.AtomicText(Path.Combine(root,"game-dir.txt"),folder+Environment.NewLine,true);
+                Profiles.Update(Settings,draft.Graphics);
+                args="-File "+Arg(LaunchScript(root,folder))+(console.SelectedIndex==0 ? " -SeriesS" : "");
+                Profiles.Update(Prefs,new Dictionary<string,string> {
+                    {"family",Family.ToString()},{"gpu_series",Profiles.SeriesKeys[gpu.SelectedIndex]},
+                    {Amd ? "console_amd":"console_rtx",console.SelectedIndex==1 ? "x":"s"} });
             }
             lock (errors) errors.Clear();
             var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
                 "-NoProfile -NonInteractive -ExecutionPolicy Bypass " + args) {
-                UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true,
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = installing,
                 WorkingDirectory = installing ? home : root
             };
             start.EnvironmentVariables.Remove("PSModulePath");
@@ -271,7 +374,12 @@ internal sealed class Launcher : Form
             worker.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs e) {
                 if (e.Data != null) lock (errors) { if (errors.Length < 6000) errors.AppendLine(e.Data); }
             };
+            phase=null;
+            if (installing) worker.OutputDataReceived += delegate(object sender,DataReceivedEventArgs e) {
+                if (e.Data!=null && e.Data.StartsWith("PHASE ")) System.Threading.Interlocked.Exchange(ref phase,e.Data.Substring(6));
+            };
             worker.Start();
+            if (installing) worker.BeginOutputReadLine();
             worker.BeginErrorReadLine();
             action.Enabled = controls.Enabled = false;
             status.Text = installing ? "Baixando, verificando e instalando os componentes…" : "Jogo em execução. A primeira abertura pode levar alguns minutos.";
@@ -286,6 +394,27 @@ internal sealed class Launcher : Form
         }
     }
 
+    internal static string LaunchScript(string root,string folder)
+    {
+        var path=Path.Combine(root,@"bin\launch.ps1");
+        if ((root+folder).IndexOfAny(new[]{'[',']'})<0) return path;
+        // Preserve the installed package's options and switches, including local edits.
+        var source=File.ReadAllText(path);
+        foreach (var pair in new[]{ "Test-Path $gameFile","Test-Path $title","Test-Path $ini",
+            "Get-Content $gameFile","Get-Content $ini","Get-Content \"$log.err\"","Add-Content $log","Set-Location $here" })
+            source=source.Replace(pair,pair.Insert(pair.IndexOf(' ')," -LiteralPath"));
+        int start=source.IndexOf("$p = Start-Process -FilePath (Join-Path $bin 'larp.exe')",StringComparison.Ordinal);
+        int end=source.IndexOf("$null = $p.Handle",Math.Max(0,start),StringComparison.Ordinal);
+        if (start>=0 && end>start) {
+            using (var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("start-literal.ps1"))
+            using (var reader=new StreamReader(stream))
+                source=source.Substring(0,start)+reader.ReadToEnd()+Environment.NewLine+source.Substring(end);
+        }
+        var literal=Path.Combine(root,@"bin\launch-horizonte.ps1");
+        Profiles.AtomicText(literal,source,true);
+        return literal;
+    }
+
     void CleanupHelper()
     {
         if (helper != null) { File.Delete(helper); helper = null; }
@@ -293,7 +422,16 @@ internal sealed class Launcher : Form
 
     void CheckWorker()
     {
-        if (worker == null || !worker.HasExited) return;
+        if (worker == null) return;
+        if (!worker.HasExited) {
+            switch (System.Threading.Interlocked.Exchange(ref phase,null)) {
+                case "larp": status.Text="Baixando o LARP…"; break;
+                case "opti": status.Text="Baixando o OptiScaler…"; break;
+                case "verify": status.Text="Conferindo o SHA-256 do pacote…"; break;
+                case "install": status.Text="Extraindo e instalando os componentes…"; break;
+            }
+            return;
+        }
         timer.Stop();
         worker.WaitForExit();
         int code = worker.ExitCode;
@@ -307,7 +445,16 @@ internal sealed class Launcher : Form
             lock (errors) details = errors.ToString().Trim();
             MessageBox.Show(this, status.Text + (details.Length > 0 ? Environment.NewLine + details : ""), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         } else {
-            if (!installing) LoadFamily();
+            if (installing) {
+                try {
+                    Profiles.Update(Prefs,new Dictionary<string,string> { {"family",Family.ToString()},{"gpu_series",Profiles.SeriesKeys[gpu.SelectedIndex]} });
+                } catch (IOException ex) {
+                    status.Text="Instalado. Falha ao lembrar a placa: "+ex.Message; return;
+                } catch (UnauthorizedAccessException ex) {
+                    status.Text="Instalado. Falha ao lembrar a placa: "+ex.Message; return;
+                }
+            } else drafts.Remove(root);
+            LoadFamily();
             status.Text = installing ? "Instalado. Escolha a pasta do jogo e clique em Jogar." : "Jogo encerrado.";
         }
     }

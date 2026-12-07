@@ -11,8 +11,8 @@
 ## Primeira partida
 
 1. **Baixe o launcher.** Guarde `LarpLauncher.exe` em uma pasta própria, com permissão de gravação, e abra o arquivo.
-2. **Confira sua placa de vídeo.** Selecione a família da sua GPU e clique em **Instalar para Radeon** ou **Instalar para RTX**. O launcher baixa o pacote correspondente e confere o SHA-256. Se já aparecer **Jogar**, a instalação foi reconhecida.
-3. **Escolha a pasta do jogo.** Clique em **Escolher pasta** e selecione o diretório da sua cópia do jogo que contém `game_scarlett_master.exe`. Se o seu progresso está em outra instalação, use **Importar save…** antes de continuar.
+2. **Confira sua placa de vídeo.** Selecione a família da sua GPU e clique em **Instalar para Radeon** ou **Instalar para RTX**. O launcher baixa o pacote correspondente e confere o SHA-256. Se faltarem componentes essenciais, use **Reparar instalação**. O reparo baixa o pacote verificado e repõe os arquivos de runtime ausentes ou vazios. Saves, cache e ajustes existentes são preservados.
+3. **Escolha a pasta do jogo.** Clique em **Escolher pasta do jogo** e selecione o diretório da sua cópia do jogo que contém `game_scarlett_master.exe`. Se o seu progresso está em outra instalação, use **Importar save…** antes de continuar.
 4. **Clique em Jogar.** O perfil inicial usa **Series S**, modo **Qualidade** e geração de quadros **desligada**.
 
 **Já usa o Horizonte?** Feche o launcher e substitua o executável na mesma pasta. Na próxima abertura, o Horizonte volta a usar a instalação e os saves que já estavam ali.
@@ -30,6 +30,8 @@
 
 Você pode escolher **Series S** ou **Series X** e usar os modos **Nativo**, **Ultra qualidade**, **Qualidade**, **Equilibrado** ou **Desempenho**. Os geradores disponíveis dependem da GPU e do driver.
 
+Os ajustes personalizados do menu F10 aparecem como **F10** no launcher. Ao clicar em **Jogar**, o Horizonte grava somente os campos gráficos que você editou. As escolhas em edição são lembradas durante a sessão ao alternar entre perfis.
+
 Se o minimapa ou a barra de vida piscar, selecione **Geração de quadros → Desligada**. O reconstrutor de imagem continua ativo. Para recuperar os ajustes iniciais da placa selecionada, clique em **Restaurar perfil** e depois em **Jogar**.
 
 | Atalho durante o jogo | Função |
@@ -42,7 +44,7 @@ Se o minimapa ou a barra de vida piscar, selecione **Geração de quadros → De
 
 Com o jogo fechado, selecione o perfil de destino já instalado e clique em **Importar save…**. Escolha a pasta `Larp` da instalação antiga ou atual. O Horizonte também reconhece as pastas `data`, `7952987A` e `saves`. Se usava o diretório padrão do LARP, procure em `%LOCALAPPDATA%\larp\data`.
 
-A importação copia os slots e preserva a origem. Se o destino já contém progresso, o launcher pede confirmação e guarda a cópia anterior em `data\7952987A\backup-…\saves`. Para restaurá-la, importe a pasta `saves` desse backup.
+O launcher verifica a cópia antes de ativá-la. Aceita contêineres antigos e versões com manifesto e blobs. Uma pasta vazia ou um manifesto sem os dados correspondentes não substitui o progresso atual. Se o destino já contém progresso, o launcher pede confirmação e guarda a cópia anterior em `data\7952987A\backup-…\saves`. Para restaurá-la, importe a pasta `saves` desse backup.
 
 **Onde meu jogo está salvando agora?** Na seção **Save desta instalação**, clique em **Abrir pasta** para ver os arquivos ou em **Copiar** para obter o caminho completo. Cada perfil tem sua própria pasta de instalação.
 
@@ -68,6 +70,8 @@ Para gerar `LarpLauncher.exe`, execute na raiz do repositório:
 ```powershell
 .\build.ps1
 ```
+
+Para executar a suíte de regressão local, use `.\tests\run.ps1` com o jogo fechado. Para testar também os downloads e o reparo com os pacotes oficiais, use `.\tests\packages.ps1`.
 
 Para instalar pelo terminal, use `.\install.ps1 -Channel AMD` ou `.\install.ps1 -Channel RTX`.
 

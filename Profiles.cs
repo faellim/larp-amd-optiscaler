@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Management;
@@ -63,15 +64,21 @@ internal static class Profiles
         return 1;
     }
 
+    internal static void RequireIdle()
+    {
+        var processes = Process.GetProcessesByName("larp");
+        try { if (processes.Length>0) throw new IOException("Feche o LARP antes de continuar."); }
+        finally { foreach (var p in processes) p.Dispose(); }
+    }
     internal static string ProfileDir(string root) { return Path.Combine(root, "data", Title); }
 
     internal static string InstallRoot(string home, int family)
     {
         var build = Path.Combine(home, "BUILD.txt");
-        if (File.Exists(build) && File.Exists(Path.Combine(home, @"bin\larp.exe"))) {
+        if (File.Exists(build)) {
             var line = File.ReadLines(build).FirstOrDefault() ?? "";
             bool amd = line.IndexOf("AMD", StringComparison.OrdinalIgnoreCase) >= 0;
-            if ((family == 0 && amd && File.Exists(Path.Combine(home, @"bin\dxgi.dll"))) || (family != 0 && !amd))
+            if ((family == 0 && amd) || (family != 0 && !amd))
                 return home;
         }
         return Path.Combine(home, family == 0 ? "install" : "install-rtx", "Larp");
@@ -100,6 +107,7 @@ internal static class Profiles
 
     internal static void Update(string path, Dictionary<string,string> values)
     {
+        if (values.Count == 0) return;
         var lines = File.Exists(path) ? File.ReadAllLines(path).ToList() : new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < lines.Count; i++) {
@@ -138,6 +146,76 @@ internal static class SaveImport
                 throw new IOException("Escolha a pasta real, sem atalhos ou junções: " + dir.FullName);
     }
 
+    // Validate the private staged copy. Current LARP uses length-prefixed UTF-8
+    // names and numbered blobs; earlier versions stored encoded blob names directly.
+    static bool Committed(DirectoryInfo container, DirectoryInfo version)
+    {
+        if (!Regex.IsMatch(version.Name, @"^v[1-9][0-9]*$")) return false;
+        var manifest = Path.Combine(version.FullName, "manifest");
+        if (!File.Exists(manifest)) return false;
+        using (var reader = new BinaryReader(File.OpenRead(manifest))) {
+            var stream = reader.BaseStream;
+            int fields = 0;
+            while (stream.Position < stream.Length) {
+                if (stream.Length - stream.Position < 4) return false;
+                uint length = reader.ReadUInt32();
+                if (length > stream.Length - stream.Position || length > int.MaxValue) return false;
+                if (length>65536) return false;
+                var bytes=reader.ReadBytes((int)length);
+                try { new UTF8Encoding(false,true).GetCharCount(bytes); }
+                catch (DecoderFallbackException) { return false; }
+                if (fields == 0) {
+                    if (length == 0) return false;
+                    ulong hash = 14695981039346656037UL;
+                    var slug = new StringBuilder();
+                    foreach (byte b in bytes) {
+                        hash = unchecked((hash ^ b) * 1099511628211UL);
+                        if (slug.Length>=100) continue;
+                        char c=(char)b;
+                        if ((c>='A' && c<='Z') || (c>='a' && c<='z') || (c>='0' && c<='9') || c=='-' || c=='_') slug.Append(c);
+                        else slug.Append('%').Append(b.ToString("X2"));
+                    }
+                    if (slug.Length>100) slug.Length=100;
+                    if (!container.Name.Equals(slug+"~"+hash.ToString("x16"),StringComparison.OrdinalIgnoreCase)) return false;
+                } else if (fields>=2 && !File.Exists(Path.Combine(version.FullName,(fields-2).ToString()))) return false;
+                fields++;
+            }
+            return fields > 2;
+        }
+    }
+
+    static bool HasProgress(string stage)
+    {
+        foreach (var account in new DirectoryInfo(stage).EnumerateDirectories()) {
+            if (!Regex.IsMatch(account.Name, "^[0-9a-fA-F]{16}$")) continue;
+            foreach (var config in account.EnumerateDirectories())
+                foreach (var container in config.EnumerateDirectories()) {
+                    if (container.Name.Contains("~")) {
+                        if (container.EnumerateDirectories().Any(v => Committed(container,v))) return true;
+                    } else if (Regex.IsMatch(container.Name, @"^(?:[\w-]|%[0-9A-Fa-f]{2})+$") &&
+                               container.EnumerateFiles().Any(f => Regex.IsMatch(f.Name, @"^(?:[\w-]|%[0-9A-Fa-f]{2})+$") && f.Length > 0)) {
+                        return true;
+                    }
+                }
+        }
+        return false;
+    }
+
+    internal static void Recover(string root)
+    {
+        var parent = Profiles.ProfileDir(root);
+        var marker = Path.Combine(parent, ".horizonte-save-pending");
+        if (!File.Exists(marker)) return;
+        var name = File.ReadAllText(marker);
+        if (!Regex.IsMatch(name, @"^backup-\d{8}-\d{6}-[a-f0-9]{6}$"))
+            throw new IOException("Registro de importação inválido em " + parent);
+        var backup = Path.Combine(parent,name,"saves");
+        var dest = Path.Combine(parent,"saves");
+        NoLinks(dest); NoLinks(backup);
+        if (!Directory.Exists(dest)) Directory.Move(backup,dest);
+        File.Delete(marker);
+    }
+
     static int CopyTree(DirectoryInfo source, string dest)
     {
         Directory.CreateDirectory(dest);
@@ -153,6 +231,7 @@ internal static class SaveImport
 
     internal static string Copy(string selected, string root)
     {
+        Recover(root);
         var source = Find(selected);
         var parent = Path.GetFullPath(Profiles.ProfileDir(root));
         var dest = Path.Combine(parent, "saves");
@@ -164,15 +243,20 @@ internal static class SaveImport
         Directory.CreateDirectory(parent);
         var stage = Path.Combine(parent, ".import-" + Guid.NewGuid().ToString("N"));
         string backup = null;
+        var marker = Path.Combine(parent,".horizonte-save-pending");
         try {
-            if (CopyTree(new DirectoryInfo(source), stage) == 0) throw new IOException("A origem não contém arquivos de save.");
+            CopyTree(new DirectoryInfo(source), stage);
+            if (!HasProgress(stage)) throw new IOException("Nenhum contêiner de save válido foi encontrado. Confira a pasta de origem.");
+            Profiles.RequireIdle();
             if (Directory.Exists(dest)) {
                 backup = Path.Combine(parent, "backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0,6), "saves");
                 Directory.CreateDirectory(Path.GetDirectoryName(backup));
+                Profiles.AtomicText(marker,Path.GetFileName(Path.GetDirectoryName(backup)),false);
                 Directory.Move(dest, backup);
             }
             try { Directory.Move(stage, dest); }
             catch { if (backup != null && !Directory.Exists(dest)) Directory.Move(backup, dest); throw; }
+            if (backup != null) File.Delete(marker);
         } finally { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
         return backup == null ? "Progresso importado." : "Progresso importado. Backup em " + Path.GetFileName(Path.GetDirectoryName(backup)) + ".";
     }
