@@ -1,18 +1,19 @@
 # LARP AMD com OptiScaler
 
-Instalador comunitário para Windows x64 com **LARP v1.2.3-amd.2** e **OptiScaler v0.9.5**. O perfil vem com saída padrão de 1080p no Series S, FSR no modo Quality e geração de quadros desligada. Foi usado numa Radeon RX 7600. O desempenho varia conforme o PC e a cena.
+Launcher comunitário para Windows x64. Instala o **LARP v1.2.3-amd.2** e o **OptiScaler v0.9.5** e inicia o perfil Series S. O perfil inicial usa FSR Quality, AMD Anti-Lag 2 e geração de quadros desligada. Foi testado numa Radeon RX 7600.
 
-## Instalação
+## Como jogar
 
-1. Baixe o ZIP deste repositório em **Code → Download ZIP** e extraia o conteúdo.
-2. Abra **install.cmd**. O instalador baixa cerca de 200 MB das releases oficiais e verifica o SHA-256 dos dois arquivos.
-3. Na pasta **install\Larp**, execute **configure.cmd** e indique a pasta que contém o executável da sua própria cópia do jogo.
-4. Abra **series-s.cmd**. O primeiro início pode demorar enquanto o LARP prepara o cache de shaders.
+1. [Baixe o LarpLauncher.exe](https://github.com/faellim/larp-amd-optiscaler/releases/latest/download/LarpLauncher.exe) e coloque-o numa pasta própria em que você possa gravar arquivos.
+2. Abra o launcher e clique em **Instalar LARP + OptiScaler**. Ele baixa cerca de 200 MB dos projetos oficiais e confere o SHA-256 dos dois pacotes.
+3. Clique em **Procurar**, selecione a pasta da sua cópia do jogo que contém `game_scarlett_master.exe` e clique em **Jogar**. O primeiro início prepara o cache de shaders.
 
-O jogo deve indicar **FSR 4.1.2** na parte superior do painel do OptiScaler, aberto com **Insert**, se o driver e a GPU suportarem essa versão. **F9** mostra o desempenho. O Frame Generation fica desligado porque causou cintilação no HUD durante o teste.
+O launcher guarda a instalação em `install\Larp` ao lado do executável e lembra a pasta do jogo após a primeira partida. Se usou o instalador v1.0.0, coloque o launcher ao lado da pasta `install`. Para usar uma instalação existente que já tenha o OptiScaler como `bin\dxgi.dll`, coloque o launcher dentro da pasta `Larp`.
 
-O instalador precisa de PowerShell, curl e um `tar.exe` que extraia arquivos 7z. Ele cria uma pasta nova para que a instalação do teste fique independente.
+Durante o jogo, **Insert** abre o OptiScaler, **F9** mostra o desempenho e **F10** abre os ajustes do LARP.
 
-## Créditos
+## Requisitos e código
 
-Os programas e suas licenças vêm das releases de [LarpCity](https://github.com/larpcity/larp/releases/tag/v1.2.3-amd.2) e [OptiScaler](https://github.com/optiscaler/OptiScaler/releases/tag/v0.9.5). Este repositório contém apenas o instalador e o perfil de configuração.
+Windows x64 com .NET Framework 4.x, Windows PowerShell, curl e tar com suporte a 7z. A instalação inicial precisa de internet. O código do launcher está em `Launcher.cs`. Execute `build.ps1` para gerar o executável ou `install.cmd` para usar o instalador de terminal.
+
+Os componentes e suas licenças vêm das releases de [LarpCity](https://github.com/larpcity/larp/releases/tag/v1.2.3-amd.2) e [OptiScaler](https://github.com/optiscaler/OptiScaler/releases/tag/v0.9.5). Cada jogador fornece os próprios arquivos do jogo.

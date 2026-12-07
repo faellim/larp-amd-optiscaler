@@ -12,12 +12,17 @@ if (Test-Path -LiteralPath $target) {
 function Get-VerifiedArchive($url, $path, $sha256) {
     & curl.exe --fail --location --silent --show-error --retry 2 --output $path $url
     if ($LASTEXITCODE -ne 0) { throw "Falha ao baixar $url" }
-    if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $sha256) {
+    $algorithm = [Security.Cryptography.SHA256]::Create()
+    $stream = [IO.File]::OpenRead($path)
+    try { $actual = [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-', '') }
+    finally { $stream.Dispose(); $algorithm.Dispose() }
+    if ($actual -ne $sha256) {
         throw "SHA-256 invalido para $(Split-Path -Leaf $path)."
     }
 }
 
-$tempRoot = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path.TrimEnd('\')
+New-Item -ItemType Directory -Force -Path $destinationPath | Out-Null
+$tempRoot = (Resolve-Path -LiteralPath $destinationPath).Path.TrimEnd('\')
 $stage = Join-Path $tempRoot ('larp-optiscaler-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage | Out-Null
 
@@ -31,7 +36,9 @@ try {
     Get-VerifiedArchive 'https://github.com/larpcity/larp/releases/download/v1.2.3-amd.2/larp-v1.2.3-amd.2-windows-amd-FULL.zip' $larpArchive 'DD933DB411AED5E8D1D5C81EFF6D22751005BE16C0721B240B7400E663DE090B'
     Get-VerifiedArchive 'https://github.com/optiscaler/OptiScaler/releases/download/v0.9.5/Optiscaler_0.9.5-final.20261116.7z' $optiArchive '77E3ED76BED04E1FB32BACB5A72799FF172F3DA22ED5231C0CF3E84FE6761662'
 
-    Expand-Archive -LiteralPath $larpArchive -DestinationPath $larpExtracted
+    New-Item -ItemType Directory -Path $larpExtracted | Out-Null
+    & tar.exe -xf $larpArchive -C $larpExtracted
+    if ($LASTEXITCODE -ne 0) { throw 'Falha ao extrair o ZIP do LARP.' }
     New-Item -ItemType Directory -Path $optiExtracted | Out-Null
     & tar.exe -xf $optiArchive -C $optiExtracted
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao extrair o arquivo 7z do OptiScaler com tar.exe.' }
@@ -67,7 +74,7 @@ try {
 
     New-Item -ItemType Directory -Force -Path $destinationPath | Out-Null
     if (Test-Path -LiteralPath $target) { throw "A pasta $target ja existe." }
-    Move-Item -LiteralPath $larp -Destination $target
+    [IO.Directory]::Move($larp, $target)
     Write-Host "Instalado em $target"
     Write-Host 'Execute configure.cmd para apontar para os arquivos do jogo e depois series-s.cmd.'
 }
