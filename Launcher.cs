@@ -19,7 +19,11 @@ internal sealed class Launcher : Form
     readonly TextBox game = new TextBox();
     readonly Button action = new GlowButton("\uE768"), import = new GlowButton("\uE8B5"), openSave = new GlowButton("\uE838");
     readonly Button copy = new GlowButton("\uE8C8"), defaults = new GlowButton("\uE777");
-    readonly Label savePath = new Label();
+    readonly Label savePath = new Label(), heading = new Label();
+    readonly Button settingsPage = new GlowButton("\uE713");
+    readonly Panel tuning = new Panel();
+    readonly Panel library = new NightCard();
+    readonly Panel factorRow = new Panel();
     readonly ToolTip tips = new ToolTip();
     readonly Label status = new Label(), runtime = new Label();
     readonly Panel page = new Panel(), controls = new Panel();
@@ -40,7 +44,7 @@ internal sealed class Launcher : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI",10);
         BackColor = Night.Base; ForeColor = Night.Text;
-        ClientSize = new Size(840, 730);
+        ClientSize = new Size(840, 591);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -53,29 +57,44 @@ internal sealed class Launcher : Form
         Place(page,header,0,0,840,114);
         Caption(header,"L A R P",27,15,130,23,10,Night.Apricot,true);
         Caption(header,"Horizonte",24,37,355,66,33,Color.White,true);
-        Place(page,controls,0,114,840,528);
-        Caption(controls,"Perfil gráfico",26,11,235,35,18,Night.Text,true);
-        Place(controls,runtime,347,18,464,25);
-        runtime.TextAlign=ContentAlignment.MiddleRight; runtime.ForeColor=Night.Soft;
+        Place(page,controls,0,114,840,389);
+        heading.Text="Preparar partida";
+        heading.Font=new Font("Segoe UI",18,FontStyle.Bold);
+        Place(controls,heading,26,14,480,36);
+        StyleButton(controls,settingsPage,"Ajustes gráficos",635,13,178,36,false);
+        Choice(controls,"Placa de vídeo",gpu,26,57,788);
+        Choice(controls,"Console",console,26,123,320);
+        Place(controls,runtime,346,147,466,26);
+        runtime.TextAlign=ContentAlignment.MiddleRight;
+        runtime.ForeColor=Night.Soft;
+        runtime.Visible=false;
 
+        Place(controls,tuning,26,200,788,172);
         var left=new NightCard(); var right=new NightCard();
-        Choice(controls,"Placa de vídeo",gpu,26,49,788);
-        Place(controls,left,26,116,385,178); Place(controls,right,424,116,390,178);
-        Choice(left,"Reconstrução de imagem",scaler,16,8,353);
-        Choice(left,"Qualidade da imagem",mode,16,66,353);
-        Choice(left,"Console",console,16,118,353);
-        Choice(right,"Geração de quadros",generator,16,8,358);
-        Choice(right,"Multiplicador",factor,16,66,358);
-        StyleButton(right,defaults,"Restaurar perfil",16,126,168,36,false);
+        Place(tuning,left,0,0,386,172);
+        Place(tuning,right,398,0,390,172);
+        Choice(left,"Reconstrução de imagem",scaler,16,11,354);
+        Choice(left,"Qualidade da imagem",mode,16,86,354);
+        Choice(right,"Geração de quadros",generator,16,11,358);
+        Place(right,factorRow,16,70,358,54);
+        Choice(factorRow,"Multiplicador",factor,0,0,358);
+        StyleButton(right,defaults,"Restaurar perfil",16,128,172,35,false);
+        tuning.Visible=false;
+        settingsPage.Click += delegate {
+            bool show = !tuning.Visible;
+            library.Visible=!show;
+            tuning.Visible=runtime.Visible=show;
+            heading.Text=show ? "Ajustes gráficos" : "Preparar partida";
+            settingsPage.Text=show ? "Voltar à partida" : "Ajustes gráficos";
+            ((GlowButton)settingsPage).Glyph=show ? "\uE72B" : "\uE713";
+        };
         defaults.Click += delegate {
             scaler.SelectedIndex=0; mode.SelectedIndex=0; generator.SelectedIndex=0; console.SelectedIndex=0;
             status.Text=Installed() ? "Perfil padrão selecionado. Clique em Jogar para aplicar." : "Perfil padrão selecionado. Instale o LARP para continuar.";
         };
         tips.SetToolTip(generator,"Se o minimapa piscar, experimente desligar a geração de quadros.");
         tips.SetToolTip(defaults,"Qualidade, Series S e geração de quadros desligada.");
-        Caption(controls,"Jogo e progresso",26,302,380,38,18,Night.Text,true);
-        var library=new NightCard();
-        Place(controls,library,26,347,788,165);
+        Place(controls,library,26,200,788,172);
         Caption(library,"Pasta do jogo",16,12,320,20,10,Night.Text,true);
         var input=new Panel { BackColor=Night.Field };
         Place(library,input,16,39,597,32);
@@ -102,7 +121,7 @@ internal sealed class Launcher : Form
             Directory.CreateDirectory(folder); Process.Start("explorer.exe", Arg(folder));
         }); };
         var footer=new Panel { BackColor=Color.FromArgb(34,28,42) };
-        Place(page,footer,0,642,840,88);
+        Place(page,footer,0,503,840,88);
         var rule=new Panel { BackColor=Night.Line };Place(footer,rule,0,0,840,1);
         status.ForeColor=Night.Text; status.TextAlign=ContentAlignment.MiddleLeft;
         Place(footer,status,27,8,468,68);
@@ -160,6 +179,7 @@ internal sealed class Launcher : Form
         factor.SetOptions(labels);
         factor.SelectedIndex = Math.Max(0, Math.Min(previous, labels.Length-1));
         factor.Enabled = labels.Length > 1;
+        factorRow.Visible = max > 1;
     }
     void LoadFamily()
     {
@@ -226,7 +246,7 @@ internal sealed class Launcher : Form
         bool ready=Installed();
         action.Text=ready ? "Jogar" : Amd ? "Instalar para Radeon" : "Instalar para RTX";
         ((GlowButton)action).Glyph=ready ? "\uE768" : "\uE896";
-        status.Text=ready ? "LARP instalado. Confira a pasta do jogo e clique em Jogar." : "Instale o LARP para a placa selecionada.";
+        status.Text=ready ? "LARP instalado. Pronto para configurar a partida." : "Instale o LARP para a placa selecionada.";
         controls.Enabled=action.Enabled=true; import.Enabled=openSave.Enabled=ready; progress.Visible=false;
     }
 

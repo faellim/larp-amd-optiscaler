@@ -13,11 +13,11 @@
 1. **Baixe o launcher.** Guarde `LarpLauncher.exe` em uma pasta própria, com permissão de gravação, e abra o arquivo.
 2. **Confira sua placa de vídeo.** Selecione a família da sua GPU e clique em **Instalar para Radeon** ou **Instalar para RTX**. O launcher baixa o pacote correspondente e confere o SHA-256. Se já aparecer **Jogar**, a instalação foi reconhecida.
 3. **Escolha a pasta do jogo.** Clique em **Escolher pasta** e selecione o diretório da sua cópia do jogo que contém `game_scarlett_master.exe`. Se o seu progresso está em outra instalação, use **Importar save…** antes de continuar.
-4. **Clique em Jogar.** O perfil inicial usa **Series S**, modo **Qualidade** e geração de quadros **desligada**.
+4. **Clique em Jogar.** O perfil inicial usa **Series S**, modo **Qualidade** e geração de quadros **desligada**. Para mudar a reconstrução de imagem, a qualidade ou o gerador de quadros, abra **Ajustes gráficos**.
 
 **Já usa o Horizonte?** Feche o launcher e substitua o executável na mesma pasta. Na próxima abertura, o Horizonte volta a usar a instalação e os saves que já estavam ali.
 
-![Tela do Horizonte com seleção de GPU, qualidade de imagem, geração de quadros e acesso aos saves](horizonte.png)
+![Tela do Horizonte com as opções de placa, console, pasta do jogo e saves](horizonte.png)
 
 ## Qual perfil usar?
 

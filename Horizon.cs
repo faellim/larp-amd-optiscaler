@@ -73,7 +73,9 @@ internal sealed class ChoicePill : RadioButton
         DoubleBuffered = true;
         AutoSize = false;
         Cursor = Cursors.Hand;
-        SetStyle(ControlStyles.ResizeRedraw, true);
+        UseVisualStyleBackColor = false;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                 ControlStyles.OptimizedDoubleBuffer | ControlStyles.Opaque | ControlStyles.ResizeRedraw, true);
     }
 
     protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
@@ -82,6 +84,10 @@ internal sealed class ChoicePill : RadioButton
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        // RadioButton may redraw only the changed state. Paint the corners in the same
+        // buffered pass as the pill so stale pixels never show through the rounded edge.
+        using (var background = new SolidBrush(Parent.BackColor))
+            g.FillRectangle(background, ClientRectangle);
         var rect = new Rectangle(1, 1, Width - 3, Height - 3);
         if (rect.Width < 2 || rect.Height < 2) return;
         g.SmoothingMode = SmoothingMode.AntiAlias;
