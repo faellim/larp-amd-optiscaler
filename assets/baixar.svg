@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="314" height="66" viewBox="0 0 314 66" role="img" aria-labelledby="title">
+  <title id="title">Baixar o launcher para Windows x64</title>
+  <defs>
+    <linearGradient id="sunset" x1="0" y1="0" x2="1" y2="0" gradientUnits="objectBoundingBox">
+      <stop stop-color="#ffcca1"/>
+      <stop offset=".65" stop-color="#ffac97"/>
+      <stop offset="1" stop-color="#f79ba9"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="312" height="64" rx="16" fill="url(#sunset)" stroke="#7d4566" stroke-width="1.5"/>
+  <rect x="14" y="12" width="42" height="42" rx="12" fill="#392336"/>
+  <g fill="none" stroke="#ffcfaa" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3">
+    <path d="M35 21v16m-6-6 6 6 6-6m-16 7v5h20v-5"/>
+  </g>
+  <g font-family="Segoe UI,Arial,sans-serif" fill="#302034">
+    <text x="70" y="31" font-size="20" font-weight="700">Baixar o launcher</text>
+    <text x="71" y="49" font-size="12" font-weight="600" letter-spacing=".5">Windows x64 · .exe</text>
+  </g>
+  <path d="m280 28 5 5-5 5" fill="none" stroke="#66394d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
