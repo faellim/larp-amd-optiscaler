@@ -10,14 +10,14 @@ using System.Windows.Forms;
 
 internal sealed class Launcher : Form
 {
-    static readonly Color Ink = Color.FromArgb(20,35,37), Muted = Color.FromArgb(62,89,88),
-        Paper = Color.FromArgb(245,244,235), Tile = Color.FromArgb(230,235,225),
-        Teal = Color.FromArgb(15,89,83), Amber = Color.FromArgb(255,191,112);
     readonly string home;
-    readonly ComboBox gpu = new ComboBox(), scaler = new ComboBox(), mode = new ComboBox(),
-        generator = new ComboBox(), factor = new ComboBox(), console = new ComboBox();
+    readonly ComboBox gpu = new NightChoice(), scaler = new NightChoice(), mode = new NightChoice(),
+        generator = new NightChoice(), factor = new NightChoice(), console = new NightChoice();
     readonly TextBox game = new TextBox();
-    readonly Button action = new Button(), import = new Button(), openSave = new Button();
+    readonly Button action = new GlowButton("\uE768"), import = new GlowButton("\uE8B5"), openSave = new GlowButton("\uE838");
+    readonly Button copy = new GlowButton("\uE8C8"), defaults = new GlowButton("\uE777");
+    readonly Label savePath = new Label();
+    readonly ToolTip tips = new ToolTip();
     readonly Label status = new Label(), runtime = new Label();
     readonly Panel page = new Panel(), controls = new Panel();
     readonly ProgressBar progress = new ProgressBar();
@@ -36,54 +36,75 @@ internal sealed class Launcher : Form
         Text = "LARP Horizonte";
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI",10);
-        BackColor = Paper; ForeColor = Ink;
-        ClientSize = new Size(800, 638);
+        BackColor = Night.Base; ForeColor = Night.Text;
+        ClientSize = new Size(840, 670);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
         AutoScroll = true;
-        page.Size = ClientSize; Controls.Add(page);
+        page.Size = ClientSize;
+        ClientSize = new Size(Math.Min(page.Width,Screen.FromControl(this).WorkingArea.Width-24),
+                              Math.Min(page.Height,Screen.FromControl(this).WorkingArea.Height-48));
+        Controls.Add(page);
         var header = new Horizon();
-        Place(page, header, 0,0,800,116);
-        Caption(header, "L A R P", 26,15,200,23,10,Amber,true);
-        Caption(header, "Horizonte", 23,37,370,60,31,Color.White,true);
-        Place(page, controls, 0,116,800,422);
-        Caption(controls, "Perfil gráfico", 25,14,236,34,17,Ink,true);
-        Place(controls,runtime,285,21,488,23);
-        runtime.TextAlign = ContentAlignment.MiddleRight; runtime.ForeColor = Muted;
+        Place(page,header,0,0,840,114);
+        Caption(header,"L A R P",27,15,130,23,10,Night.Apricot,true);
+        Caption(header,"Horizonte",24,37,355,66,33,Color.White,true);
+        Place(page,controls,0,114,840,468);
+        Caption(controls,"Perfil gráfico",26,11,235,35,18,Night.Text,true);
+        Place(controls,runtime,347,18,464,25);
+        runtime.TextAlign=ContentAlignment.MiddleRight; runtime.ForeColor=Night.Soft;
 
-        var left = new Panel { BackColor = Tile };
-        var right = new Panel { BackColor = Tile };
-        Place(controls,left,26,60,365,183);
-        Place(controls,right,403,60,371,183);
-        Choice(left, "Placa de vídeo", gpu, 16,10,333);
-        Choice(left, "Reconstrução de imagem", scaler, 16,65,333);
-        Choice(left, "Qualidade da imagem", mode, 16,120,333);
-        Choice(right, "Geração de quadros", generator, 16,10,339);
-        Choice(right, "Multiplicador", factor, 16,65,153);
-        Choice(right, "Console", console, 181,65,174);
-        Caption(right, "Desligue a geração se o minimapa piscar.",16,138,339,32,9,Muted,false);
-
-        Caption(controls,"Jogo e progresso",25,254,370,35,17,Ink,true);
-        Caption(controls,"Pasta que contém game_scarlett_master.exe",27,295,550,22,9,Muted,false);
-        Place(controls,game,27,320,616,30);
-        Button pick = new Button();
-        StyleButton(controls,pick,"Escolher pasta",652,316,122,33,false);
-        pick.Click += delegate { var path = Browse("Escolha a pasta do jogo",game.Text); if (path != null) game.Text = path; };
-        StyleButton(controls,import,"Importar save…",27,367,152,33,false);
-        StyleButton(controls,openSave,"Abrir pasta do save",188,367,173,33,false);
-        Caption(controls,"Use o progresso de outra instalação do LARP.",376,372,397,30,9,Muted,false);
+        var left=new NightCard(); var right=new NightCard();
+        Place(controls,left,26,56,385,178); Place(controls,right,424,56,390,178);
+        Choice(left,"Placa de vídeo",gpu,16,10,353);
+        Choice(left,"Reconstrução de imagem",scaler,16,63,353);
+        Choice(left,"Qualidade da imagem",mode,16,116,353);
+        Choice(right,"Geração de quadros",generator,16,10,358);
+        Choice(right,"Multiplicador",factor,16,63,159);
+        Choice(right,"Console",console,190,63,184);
+        StyleButton(right,defaults,"Restaurar perfil",16,126,168,36,false);
+        defaults.Click += delegate {
+            scaler.SelectedIndex=0; mode.SelectedIndex=0; generator.SelectedIndex=0; console.SelectedIndex=0;
+            status.Text=Installed() ? "Perfil padrão selecionado. Clique em Jogar para aplicar." : "Perfil padrão selecionado. Instale o LARP para continuar.";
+        };
+        tips.SetToolTip(generator,"Se o minimapa piscar, experimente desligar a geração de quadros.");
+        tips.SetToolTip(defaults,"Qualidade, Series S e geração de quadros desligada.");
+        Caption(controls,"Jogo e progresso",26,242,380,38,18,Night.Text,true);
+        var library=new NightCard();
+        Place(controls,library,26,287,788,165);
+        Caption(library,"Pasta do jogo",16,12,320,20,10,Night.Text,true);
+        var input=new Panel { BackColor=Night.Field };
+        Place(library,input,16,39,597,32);
+        game.BackColor=Night.Field; game.ForeColor=Night.Text; game.BorderStyle=BorderStyle.None;
+        Place(input,game,10,6,577,21);
+        tips.SetToolTip(game,"Selecione a pasta que contém game_scarlett_master.exe.");
+        var pick=new GlowButton("\uE8B7");
+        StyleButton(library,pick,"Escolher pasta",623,37,149,36,false);
+        pick.Click += delegate { var path=Browse("Escolha a pasta que contém game_scarlett_master.exe",game.Text); if (path!=null) game.Text=path; };
+        var divider=new Panel { BackColor=Night.Line }; Place(library,divider,16,83,756,1);
+        Caption(library,"Save desta instalação",16,95,252,24,10,Night.Text,true);
+        savePath.AutoEllipsis=true; savePath.ForeColor=Night.Soft; savePath.UseMnemonic=false;
+        Place(library,savePath,16,122,374,27);
+        StyleButton(library,copy,"Copiar",391,106,91,37,false);
+        StyleButton(library,openSave,"Abrir pasta",491,106,121,37,false);
+        StyleButton(library,import,"Importar save…",621,106,151,37,false);
+        copy.Click += delegate { Guard(delegate {
+            Clipboard.SetText(Path.Combine(Profiles.ProfileDir(root),"saves"));
+            status.Text="Caminho completo da pasta de saves copiado.";
+        }); };
         import.Click += delegate { ImportSave(); };
         openSave.Click += delegate { Guard(delegate {
             var folder = Path.Combine(Profiles.ProfileDir(root), "saves");
             Directory.CreateDirectory(folder); Process.Start("explorer.exe", Arg(folder));
         }); };
-        var footer = new Panel { BackColor = Ink };
-        Place(page,footer,0,538,800,100);
-        status.ForeColor = Color.WhiteSmoke;
-        Place(footer,status,27,19,468,65);
-        StyleButton(footer,action,"",510,21,264,52,true);
-        Place(footer,progress,27,80,452,5); progress.Visible=false;
+        var footer=new Panel { BackColor=Color.FromArgb(34,28,42) };
+        Place(page,footer,0,582,840,88);
+        var rule=new Panel { BackColor=Night.Line };Place(footer,rule,0,0,840,1);
+        status.ForeColor=Night.Text; status.TextAlign=ContentAlignment.MiddleLeft;
+        Place(footer,status,27,8,468,68);
+        StyleButton(footer,action,"",512,17,302,52,true);
+        Place(footer,progress,27,76,452,4); progress.Visible=false;
         action.Click += delegate { StartAction(); };
 
         gpu.Items.AddRange(Profiles.Families); mode.Items.AddRange(Profiles.Modes);
@@ -112,17 +133,14 @@ internal sealed class Launcher : Form
     }
     static void Choice(Control parent,string title,ComboBox box,int x,int y,int w)
     {
-        Caption(parent,title,x,y,w,19,9,Muted,false);
-        box.DropDownStyle=ComboBoxStyle.DropDownList; box.FlatStyle=FlatStyle.Flat;
-        box.BackColor=Color.White; box.ForeColor=Ink;
-        Place(parent,box,x,y+20,w,28);
+        Caption(parent,title,x,y,w,19,9,Night.Soft,false);
+        Place(parent,box,x,y+20,w,29);
     }
     static void StyleButton(Control parent,Button b,string title,int x,int y,int w,int h,bool primary)
     {
-        b.Text=title; b.FlatStyle=FlatStyle.Flat; b.FlatAppearance.BorderSize=primary ? 0 : 1;
-        b.FlatAppearance.BorderColor=Color.FromArgb(155,175,165);
-        b.BackColor=primary ? Amber : Paper; b.ForeColor=primary ? Ink : Teal;
-        b.Font=new Font("Segoe UI",primary ? 12 : 9,FontStyle.Bold); b.Cursor=Cursors.Hand;
+        ((GlowButton)b).Primary=primary;
+        b.Text=title;
+        b.Font=new Font("Segoe UI",primary ? 13 : 9,FontStyle.Bold);
         Place(parent,b,x,y,w,h);
     }
     static string Value(Dictionary<string,string> entries,string key,string fallback)
@@ -145,6 +163,10 @@ internal sealed class Launcher : Form
     void LoadFamily()
     {
         root = Profiles.InstallRoot(home,gpu.SelectedIndex);
+        var save=Path.Combine(Profiles.ProfileDir(root),"saves");
+        string channelFolder=Amd ? "install" : "install-rtx";
+        savePath.Text=(string.Equals(root.TrimEnd('\\'),home.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase) ? "" : channelFolder+"\\Larp\\")+"data\\"+Profiles.Title+"\\saves";
+        tips.SetToolTip(savePath,save);
         runtime.Text = Amd ? "Radeon   /   OptiScaler 0.9.5   ·   LARP v1.2.3-amd.2" : "GeForce   /   DLSS e FSR nativos   ·   LARP v1.2.4";
         scaler.Items.Clear();
         scaler.Items.AddRange(Amd ? new[]{"FSR via OptiScaler"} : new[]{"NVIDIA DLSS","AMD FSR"});
@@ -201,7 +223,8 @@ internal sealed class Launcher : Form
     {
         bool ready=Installed();
         action.Text=ready ? "Jogar" : Amd ? "Instalar para Radeon" : "Instalar para RTX";
-        status.Text=ready ? "Pronto para jogar. Confira o perfil e a pasta do jogo." : "Baixe o pacote oficial para a placa selecionada.";
+        ((GlowButton)action).Glyph=ready ? "\uE768" : "\uE896";
+        status.Text=ready ? "LARP instalado. Confira a pasta do jogo e clique em Jogar." : "Instale o LARP para a placa selecionada.";
         controls.Enabled=action.Enabled=true; import.Enabled=openSave.Enabled=ready; progress.Visible=false;
     }
 
