@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>Horizonte — sol e reflexo sobre a cidade</title>
+  <defs>
+    <linearGradient id="sky" x2="0.75" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#563556"/>
+      <stop offset="0.64" stop-color="#36233e"/>
+      <stop offset="1" stop-color="#241b31"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#ffcf96"/>
+      <stop offset="0.58" stop-color="#ffac88"/>
+      <stop offset="1" stop-color="#f582a7"/>
+    </linearGradient>
+    <clipPath id="tile"><rect x="4" y="4" width="248" height="248" rx="54"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect x="4" y="4" width="248" height="248" fill="url(#sky)"/>
+    <circle cx="134" cy="105" r="71" fill="url(#sun)"/>
+    <path fill="#634360" d="M4 151h25v-21h18v9h14v-23h16v43h100v-24h19v-24h15v30h13v-12h28v46H4z"/>
+    <path fill="#302138" d="M4 154h25v-11h20v-14h18v24h16v-40h6v-8h11v8h7v41h15v-20h15v28h15v-13h15v-32h18v36h16v-15h15v13h36v101H4z"/>
+    <g fill="url(#sun)">
+      <rect x="64" y="167" width="128" height="8" rx="4"/>
+      <rect x="92" y="183" width="75" height="7" rx="3.5"/>
+      <rect x="110" y="197" width="39" height="6" rx="3"/>
+    </g>
+  </g>
+  <rect x="5.5" y="5.5" width="245" height="245" rx="53" fill="none" stroke="#9e788d" stroke-opacity=".52" stroke-width="3"/>
+</svg>

@@ -73,6 +73,8 @@ Para gerar `LarpLauncher.exe`, execute na raiz do repositório:
 
 Para executar a suíte de regressão local, use `.\tests\run.ps1` com o jogo fechado. Para testar também os downloads e o reparo com os pacotes oficiais, use `.\tests\packages.ps1`.
 
+Para assinar uma versão com seu certificado de **assinatura de código** no repositório pessoal do Windows, abra o terminal do Windows SDK com `signtool.exe` no PATH e execute `.\build.ps1 -SigningThumbprint <impressão-digital-do-certificado>`. A compilação verifica a assinatura Authenticode e o carimbo de tempo antes de substituir o executável de saída.
+
 Para instalar pelo terminal, use `.\install.ps1 -Channel AMD` ou `.\install.ps1 -Channel RTX`.
 
 </details>

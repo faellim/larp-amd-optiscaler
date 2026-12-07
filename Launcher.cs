@@ -8,8 +8,8 @@ using System.Reflection;
 using System.Text;
 using System.Windows.Forms;
 
-[assembly: AssemblyVersion("1.5.0.0")]
-[assembly: AssemblyFileVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.5.1.0")]
+[assembly: AssemblyFileVersion("1.5.1.0")]
 [assembly: AssemblyProduct("LARP Horizonte")]
 [assembly: AssemblyTitle("LARP Horizonte")]
 
@@ -51,7 +51,8 @@ internal sealed class Launcher : Form
     internal Launcher(string directory)
     {
         home = Path.GetFullPath(directory);
-        Text = "LARP Horizonte 1.5.0";
+        Text = "LARP Horizonte " + typeof(Launcher).Assembly.GetName().Version.ToString(3);
+        Icon = new Icon(typeof(Launcher), "horizonte.ico");
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI",10);
         BackColor = Night.Base; ForeColor = Night.Text;
