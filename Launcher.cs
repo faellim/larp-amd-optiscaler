@@ -8,8 +8,8 @@ using System.Reflection;
 using System.Text;
 using System.Windows.Forms;
 
-[assembly: AssemblyVersion("1.5.1.0")]
-[assembly: AssemblyFileVersion("1.5.1.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyFileVersion("1.6.0.0")]
 [assembly: AssemblyProduct("LARP Horizonte")]
 [assembly: AssemblyTitle("LARP Horizonte")]
 
@@ -220,7 +220,7 @@ internal sealed class Launcher : Form
             string channelFolder=Amd ? "install" : "install-rtx";
             savePath.Text=(string.Equals(root.TrimEnd('\\'),home.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase) ? "" : channelFolder+"\\Larp\\")+"data\\"+Profiles.Title+"\\saves";
             tips.SetToolTip(savePath,save);
-            runtime.Text=Amd ? "Radeon   /   OptiScaler 0.9.5   ·   LARP v1.2.3-amd.2" : "GeForce   /   DLSS e FSR nativos   ·   LARP v1.2.4";
+            runtime.Text=Amd ? "Radeon   /   OptiScaler 0.9.5   ·   LARP v1.2.4-amd" : "GeForce   /   DLSS e FSR nativos   ·   LARP v1.2.4";
             var ini=Profiles.Read(Settings);
             foreach (var edit in draft.Graphics) ini[edit.Key]=edit.Value;
             string sr=Value(ini,"upscaler",Amd ? "default":"dlss");

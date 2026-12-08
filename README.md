@@ -53,7 +53,7 @@ O launcher verifica a cópia antes de ativá-la. Aceita contêineres antigos e v
 
 | Perfil | Componentes instalados | Pasta ao lado do launcher |
 | --- | --- | --- |
-| Radeon | [LARP v1.2.3-amd.2](https://github.com/larpcity/larp/releases/tag/v1.2.3-amd.2) e [OptiScaler v0.9.5](https://github.com/optiscaler/OptiScaler/releases/tag/v0.9.5) | `install\Larp` |
+| Radeon | [LARP v1.2.4-amd](https://github.com/larpcity/larp/releases/tag/v1.2.4-amd) e [OptiScaler v0.9.5](https://github.com/optiscaler/OptiScaler/releases/tag/v0.9.5) | `install\Larp` |
 | GeForce | [LARP v1.2.4 para NVIDIA](https://github.com/larpcity/larp/releases/tag/v1.2.4), com DLSS e FSR do pacote | `install-rtx\Larp` |
 
 Se você já usava o launcher dentro de uma pasta LARP compatível, pode continuar executando-o ali. Para migrar também o cache e os ajustes entre instalações, consulte o utilitário `update-from-old-folder.cmd` nas [notas do LARP](https://github.com/larpcity/larp/releases/tag/v1.2.4).

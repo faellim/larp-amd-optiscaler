@@ -16,7 +16,7 @@ if ($RepairRoot) {
     $destinationPath = [IO.Path]::GetDirectoryName($target)
     $build = [IO.Path]::Combine($target,'BUILD.txt')
     if ([IO.File]::Exists($build)) {
-        $version = if ($Channel -eq 'AMD') { 'v1.2.3-amd.2' } else { 'v1.2.4' }
+        $version = if ($Channel -eq 'AMD') { 'v1.2.4-amd' } else { 'v1.2.4' }
         $line = [IO.File]::ReadLines($build) | Select-Object -First 1
         if ($line -notmatch ([regex]::Escape($version) + '(?:\s|$)')) {
             throw "Esta instalacao pertence a outra versao: $line. Instale este perfil em uma pasta propria."
@@ -54,8 +54,8 @@ try {
     if ($Channel -eq 'RTX') {
         Get-VerifiedArchive 'https://github.com/larpcity/larp/releases/download/v1.2.4/larp-v1.2.4-windows-FULL.zip' $larpArchive 'fedad17e1312dbd43ced5534c3f766c4b52fd7abc42a477ed6ff1cb60e022f67'
     } else {
-        Write-Host 'Baixando LARP v1.2.3-amd.2 e OptiScaler v0.9.5...'
-        Get-VerifiedArchive 'https://github.com/larpcity/larp/releases/download/v1.2.3-amd.2/larp-v1.2.3-amd.2-windows-amd-FULL.zip' $larpArchive 'DD933DB411AED5E8D1D5C81EFF6D22751005BE16C0721B240B7400E663DE090B'
+        Write-Host 'Baixando LARP v1.2.4-amd e OptiScaler v0.9.5...'
+        Get-VerifiedArchive 'https://github.com/larpcity/larp/releases/download/v1.2.4-amd/larp-v1.2.4-amd-windows-amd-FULL.zip' $larpArchive 'D56EFBC2227550FD5305AADF0507444B41AFCB8B1161FD2E6B8D1E7165DA64C6'
         [Console]::WriteLine("PHASE opti")
         Get-VerifiedArchive 'https://github.com/optiscaler/OptiScaler/releases/download/v0.9.5/Optiscaler_0.9.5-final.20261116.7z' $optiArchive '77E3ED76BED04E1FB32BACB5A72799FF172F3DA22ED5231C0CF3E84FE6761662'
     }
