@@ -135,6 +135,8 @@ internal static class Regression
         Write(Path.Combine(root,@"bin\launch.ps1"),"param([switch]$SeriesS)\r\nexit 0");
         Write(Path.Combine(root,"BUILD.txt"),"larp.exe built from github.com/iceboerg00/larp-amd, tag amd-4.6, commit d9a350d");
         string options=Path.Combine(root,"options.ini"), settings=Path.Combine(root,@"data\7952987A\settings.ini");
+        string opti=Path.Combine(root,@"bin\OptiScaler.ini");
+        Write(opti,"[Upscalers]\r\nDx12Upscaler=xess\r\n[Other]\r\nUseFfxInputs=keep\r\n[Inputs]\r\nUseFfxInputs=false\r\n[ProcessFilter]\r\nProcessExclusionList=helper.exe\r\n[FSR]\r\nFsr4Model=int8\r\n");
         Write(options,"xess_fg = off\r\nwave_lanes = default\r\n");
         Write(settings,"upscaler = dlss\r\nupscaler_mode = quality\r\nframe_generation = off\r\n");
         using (window=(Form)Activator.CreateInstance(launcher,Instance,null,new object[]{temp},null)) {
@@ -142,12 +144,33 @@ internal static class Regression
             Check(Field<string>("root")==root && Field<TextBox>("game").Text==game,"separate 4.6 install and previous game folder");
             Check(!Field<ComboBox>("mode").Items.Contains("Ultra qualidade") && Pill("generator",2).Text=="XeSS","4.6 supported controls");
             Pill("generator",2).PerformClick();Play();
+            Check(Pill("scaler",0).Checked && File.ReadAllText(settings).Contains("upscaler = fsr") &&
+                File.ReadAllText(opti).Contains("Dx12Upscaler=fsr31") && File.ReadAllText(opti).Contains("UseFfxInputs=true") &&
+                File.ReadAllText(opti).Contains("UseFfxInputs=keep"),"beta.1 migration to FidelityFX input and configured FSR output");
             Check(File.ReadAllText(options).Contains("xess_fg = 2") && File.ReadAllText(settings).Contains("frame_generation = off") && Pill("generator",2).Checked,"XeSS 2x");
+            Pill("scaler",1).PerformClick();
+            Pill("gpu",2).PerformClick();Pill("gpu",0).PerformClick();
+            Check(Pill("scaler",1).Checked,"unapplied Radeon choice lost on GPU switch");
             Pill("generator",1).PerformClick();Play();
+            Check(Pill("scaler",1).Checked && File.ReadAllText(opti).Contains("ProcessExclusionList=helper.exe|larp.exe") &&
+                File.ReadAllText(settings).Contains("upscaler = fsr"),"native Radeon mode still intercepts LARP");
             Check(File.ReadAllText(options).Contains("xess_fg = off") && File.ReadAllText(settings).Contains("frame_generator = fsr") && File.ReadAllText(settings).Contains("frame_generation = 2x"),"FSR 2x");
             Pill("generator",0).PerformClick();Play();
             Check(File.ReadAllText(settings).Contains("frame_generation = off") && File.ReadAllText(options).Contains("wave_lanes = default"),"4.6 off");
         }
+        // Simulate F10 saving a different game input, then reopen the launcher.
+        Write(settings,File.ReadAllText(settings).Replace("upscaler = fsr","upscaler = dlss"));
+        using (window=(Form)Activator.CreateInstance(launcher,Instance,null,new object[]{temp},null)) {
+            window.Opacity=0;window.ShowInTaskbar=false;window.Show();Application.DoEvents();
+            Check(Pill("scaler",1).Checked,"native selection changed after reopen");
+            Play();
+            Check(File.ReadAllText(settings).Contains("upscaler = fsr"),"relaunch used stale F10 input");
+            Pill("scaler",0).PerformClick();Play();
+            Check(Pill("scaler",0).Checked && File.ReadAllText(opti).Contains("ProcessExclusionList=helper.exe\r\n") &&
+                File.ReadAllText(opti).Contains("Fsr4Model=int8"),"OptiScaler round trip or unrelated config lost");
+        }
+        using (window=(Form)Activator.CreateInstance(launcher,Instance,null,new object[]{temp},null))
+            Check(Pill("scaler",0).Checked,"OptiScaler selection changed after reopen");
     }
 
     [STAThread] static int Main(string[] args) {
@@ -155,7 +178,7 @@ internal static class Regression
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             var assembly=Assembly.LoadFrom(args[0]);launcher=assembly.GetType("Launcher");importer=assembly.GetType("SaveImport");
             TestSaves(args[1]);TestForm(args[1]);TestRadeon46(args[1]);
-            Console.WriteLine("PASS saves, crash recovery, F10, drafts, hardware limits, folder state and repair detection");
+            Console.WriteLine("PASS Radeon provider switching and persistence, saves, crash recovery, F10, drafts, hardware limits, folder state and repair detection");
             return 0;
         } catch(Exception e) { Console.Error.WriteLine(e);return 1; }
     }

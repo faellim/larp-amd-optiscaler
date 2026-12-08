@@ -5,6 +5,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $repo 'LarpLauncher.exe'
 $type = [Reflection.Assembly]::LoadFile($exe).GetType('Launcher')
 $launchScript = $type.GetMethod('LaunchScript',[Reflection.BindingFlags]'Static, NonPublic')
+$setScaler = $type.Assembly.GetType('Profiles').GetMethod('SetRadeonScaler',[Reflection.BindingFlags]'Static, NonPublic')
 $testRoot = [IO.Path]::Combine([IO.Path]::GetTempPath(),'horizonte-packages-' + [guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($testRoot)
 function Install-PackageForTest($channel,$dest,[switch]$Repair) {
@@ -35,7 +36,20 @@ try {
             $exe46 = [IO.Path]::Combine($root,'bin','larp.exe')
             if ((Get-FileHash -LiteralPath $exe46).Hash -ne 'E3228BD244FFE25FF3ACF80984E7A6140F2FB558211D33F1FDEC8962F624F406' -or
                 [IO.File]::ReadAllText([IO.Path]::Combine($root,'options.ini')) -notmatch '(?m)^xess_fg = off\s*$' -or
-                [IO.File]::ReadAllText($ini) -notmatch '(?m)^upscaler = dlss\s*$') { throw 'Wrong AMD runtime or defaults' }
+                [IO.File]::ReadAllText($ini) -notmatch '(?m)^upscaler = fsr\s*$') { throw 'Wrong AMD runtime or defaults' }
+            $optiIni = [IO.Path]::Combine($root,'bin','OptiScaler.ini')
+            $optiLog = [IO.Path]::Combine($root,'opti-test.log')
+            $config = [IO.File]::ReadAllText($optiIni).Replace('LogToFile=auto','LogToFile=true').Replace('LogAsync=auto','LogAsync=false')
+            [IO.File]::WriteAllText($optiIni,$config.Replace('LogFileName=auto',('LogFileName='+$optiLog)))
+            foreach ($useOpti in @($true,$false,$true,$false)) {
+                $setScaler.Invoke($null,[object[]]@([string]$optiIni,[bool]$useOpti))
+                [IO.File]::Delete($optiLog)
+                $output = & $exe46 config
+                if ($LASTEXITCODE -or !($output -match 'cache_dir')) { throw 'Real LARP startup failed' }
+                $started = [IO.File]::Exists($optiLog) -and [IO.File]::ReadAllText($optiLog) -match 'OptiScaler v0\.9\.5.*loaded'
+                if ($started -ne $useOpti) { throw "OptiScaler runtime disagrees with selected provider ($useOpti)" }
+            }
+            $optiHash = (Get-FileHash -LiteralPath $optiIni).Hash
         }
         $progress = [IO.Path]::Combine($root,'data\7952987A\saves\fixture')
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($progress))
@@ -44,6 +58,7 @@ try {
         $iniHash = (Get-FileHash -LiteralPath $ini).Hash
         if ($ch -eq 'AMD') { [IO.File]::Delete($dll) } else { [IO.File]::WriteAllBytes($dll,[byte[]]@()) }
         Install-PackageForTest $ch $dest -Repair
+        if ($ch -eq 'AMD' -and (Get-FileHash -LiteralPath $optiIni).Hash -ne $optiHash) { throw 'Repair reset the selected Radeon provider' }
         if ((Get-FileHash -LiteralPath $dll).Hash -ne $hash -or (Get-FileHash -LiteralPath $ini).Hash -ne $iniHash -or [IO.File]::ReadAllText($progress) -ne 'keep') {
             throw "Repair did not preserve files for $ch"
         }

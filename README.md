@@ -3,9 +3,9 @@
 <p align="center">Launcher comunitário em português para o LARP no Windows x64.<br>Escolha sua placa, ajuste o perfil gráfico e continue do seu último save.</p>
 
 <p align="center">
-  <a href="https://github.com/faellim/larp-amd-optiscaler/releases/download/v1.6.0-beta.1/LarpLauncher.exe"><img src="assets/baixar.svg" width="280" alt="Baixar a versão de teste para Windows x64 (.exe)"></a>
+  <a href="https://github.com/faellim/larp-amd-optiscaler/releases/download/v1.6.0-beta.2/LarpLauncher.exe"><img src="assets/baixar.svg" width="280" alt="Baixar a versão de teste para Windows x64 (.exe)"></a>
   <br>
-  <a href="https://github.com/faellim/larp-amd-optiscaler/releases/tag/v1.6.0-beta.1">Notas do teste AMD 4.6</a>
+  <a href="https://github.com/faellim/larp-amd-optiscaler/releases/tag/v1.6.0-beta.2">Notas do teste AMD 4.6</a>
 </p>
 
 ## Primeira partida
@@ -30,7 +30,9 @@
 
 Você pode escolher **Series S** ou **Series X** e usar os modos **Nativo**, **Qualidade**, **Equilibrado** ou **Desempenho**. A versão Radeon 4.6 oferece ainda **Ultra desempenho**. No perfil GeForce há também **Ultra qualidade**. Na Radeon, a primeira seleção de XeSS 2× inicia o download verificado do SDK Intel na próxima partida.
 
-Os ajustes personalizados do menu F10 aparecem como **F10** no launcher. Ao clicar em **Jogar**, o Horizonte grava somente os campos gráficos que você editou. As escolhas em edição são lembradas durante a sessão ao alternar entre perfis.
+**Na Radeon 4.6, o F10 mostra FSR nos dois modos.** Ao clicar em **Jogar**, o Horizonte seleciona a entrada FSR do jogo. Com **FSR via OptiScaler**, pressione **Insert** durante a partida para conferir a reconstrução ativa. Com **FSR do LARP**, o jogo usa sua própria implementação. A seleção continua marcada quando você sai e abre o launcher de novo.
+
+Os ajustes personalizados de qualidade e geração de quadros do menu F10 aparecem no launcher. Ao alternar entre placas, o Horizonte lembra as escolhas em edição durante a sessão.
 
 Se o minimapa ou a barra de vida piscar, selecione **Geração de quadros → Desligada**. O reconstrutor de imagem continua ativo. Para recuperar os ajustes iniciais da placa selecionada, clique em **Restaurar perfil** e depois em **Jogar**.
 
@@ -38,7 +40,7 @@ Se o minimapa ou a barra de vida piscar, selecione **Geração de quadros → De
 | --- | --- |
 | **F9** | Mostrar o desempenho |
 | **F10** | Abrir os ajustes do LARP |
-| **Insert** | Abrir o OptiScaler no perfil Radeon |
+| **Insert** | Abrir o painel durante a partida com **FSR via OptiScaler** selecionado |
 
 ## Continuar de um save anterior
 

@@ -103,8 +103,7 @@ try {
     }
     $settings = Join-Path $larp 'data\7952987A'
     New-Item -ItemType Directory -Force -Path $settings | Out-Null
-    [string[]]$defaults = @('upscaler = dlss')
-    if ($Channel -eq 'AMD') { $defaults += 'antilag2 = on' }
+    [string[]]$defaults = if ($Channel -eq 'AMD') { @('upscaler = fsr', 'antilag2 = on') } else { @('upscaler = dlss') }
     ($defaults + @('upscaler_mode = quality', 'frame_generation = off')) |
         Set-Content -LiteralPath (Join-Path $settings 'settings.ini') -Encoding ascii
 

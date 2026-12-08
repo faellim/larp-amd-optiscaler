@@ -88,10 +88,16 @@ internal static class Profiles
         return Path.Combine(home, family == 0 ? RadeonFolder : "install-rtx", "Larp");
     }
 
-    internal static Dictionary<string,string> Read(string path)
+    internal static Dictionary<string,string> Read(string path, string section = null)
     {
         var result = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        bool inside = section == null;
         if (File.Exists(path)) foreach (var line in File.ReadAllLines(path)) {
+            if (section != null && line.TrimStart().StartsWith("[")) {
+                inside = line.Trim().Equals("[" + section + "]",StringComparison.OrdinalIgnoreCase);
+                continue;
+            }
+            if (!inside) continue;
             var m = Regex.Match(line, @"^\s*(\w+)\s*=\s*([^;#]*)");
             if (m.Success) result[m.Groups[1].Value] = m.Groups[2].Value.Trim();
         }
@@ -113,17 +119,74 @@ internal static class Profiles
     {
         if (values.Count == 0) return;
         var lines = File.Exists(path) ? File.ReadAllLines(path).ToList() : new List<string>();
+        if (EditLines(lines, 0, lines.Count, values))
+            AtomicText(path, string.Join(Environment.NewLine, lines) + Environment.NewLine, false);
+    }
+
+    static bool EditLines(List<string> lines, int start, int end, Dictionary<string,string> values)
+    {
+        bool changed = false;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < lines.Count; i++) {
+        for (int i = start; i < end; i++) {
             var m = Regex.Match(lines[i], @"^(\s*(\w+)\s*=\s*)[^;#]*?(\s*(?:[;#].*)?)$");
             string value;
             if (m.Success && values.TryGetValue(m.Groups[2].Value, out value)) {
                 seen.Add(m.Groups[2].Value);
-                lines[i] = m.Groups[1].Value + value + m.Groups[3].Value;
+                var replacement = m.Groups[1].Value + value + m.Groups[3].Value;
+                if (replacement != lines[i]) { lines[i] = replacement; changed = true; }
             }
         }
-        lines.InsertRange(0, values.Where(p => !seen.Contains(p.Key)).Select(p => p.Key + " = " + p.Value));
-        AtomicText(path, string.Join(Environment.NewLine, lines) + Environment.NewLine, false);
+        var missing = values.Where(p => !seen.Contains(p.Key)).Select(p => p.Key + " = " + p.Value).ToList();
+        lines.InsertRange(start, missing);
+        return changed || missing.Count > 0;
+    }
+
+    static bool EditSection(List<string> lines, string section, Dictionary<string,string> values)
+    {
+        string header = "[" + section + "]";
+        int start = lines.FindIndex(l => l.Trim().Equals(header,StringComparison.OrdinalIgnoreCase));
+        if (start < 0) { start = lines.Count; lines.Add(header); }
+        int end = lines.FindIndex(start+1,l => l.TrimStart().StartsWith("["));
+        return EditLines(lines,start+1,end < 0 ? lines.Count : end,values);
+    }
+
+    // The fork exposes FidelityFX input to both providers. OptiScaler's process filter
+    // puts its DXGI proxy in pass-through mode before any graphics hooks are installed.
+    static string[] RadeonExclusions(string ini)
+    {
+        string value;
+        if (!Read(ini,"ProcessFilter").TryGetValue("ProcessExclusionList",out value) ||
+            value.Equals("auto",StringComparison.OrdinalIgnoreCase)) return new string[0];
+        return value.Split(new[]{'|'},StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    internal static bool UsesOptiScaler(string ini)
+    {
+        return !RadeonExclusions(ini).Contains("larp.exe",StringComparer.OrdinalIgnoreCase);
+    }
+
+    internal static void SetRadeonScaler(string ini, bool useOpti)
+    {
+        var lines = File.ReadAllLines(ini).ToList();
+        var exclusions = RadeonExclusions(ini).ToList();
+        var filter = new Dictionary<string,string>();
+        if (useOpti) {
+            if (exclusions.RemoveAll(n => n.Equals("larp.exe",StringComparison.OrdinalIgnoreCase)) > 0)
+                filter["ProcessExclusionList"] = exclusions.Count == 0 ? "auto" : string.Join("|",exclusions);
+            string target;
+            if (Read(ini,"ProcessFilter").TryGetValue("TargetProcessName",out target) &&
+                target.Length > 0 && !target.Equals("auto",StringComparison.OrdinalIgnoreCase) &&
+                !target.Equals("larp.exe",StringComparison.OrdinalIgnoreCase)) filter["TargetProcessName"] = "larp.exe";
+        } else if (!exclusions.Contains("larp.exe",StringComparer.OrdinalIgnoreCase)) {
+            exclusions.Add("larp.exe");
+            filter["ProcessExclusionList"] = string.Join("|",exclusions);
+        }
+        bool changed = filter.Count > 0 && EditSection(lines,"ProcessFilter",filter);
+        if (useOpti) {
+            changed |= EditSection(lines,"Inputs",new Dictionary<string,string> {{"EnableFfxInputs","true"},{"UseFfxInputs","true"}});
+            changed |= EditSection(lines,"Upscalers",new Dictionary<string,string> {{"Dx12Upscaler","fsr31"}});
+        }
+        if (changed) AtomicText(ini,string.Join(Environment.NewLine,lines)+Environment.NewLine,false);
     }
 }
 

@@ -8,9 +8,9 @@ using System.Reflection;
 using System.Text;
 using System.Windows.Forms;
 
-[assembly: AssemblyVersion("1.6.0.1")]
-[assembly: AssemblyFileVersion("1.6.0.1")]
-[assembly: AssemblyInformationalVersion("1.6.0-beta.1")]
+[assembly: AssemblyVersion("1.6.0.2")]
+[assembly: AssemblyFileVersion("1.6.0.2")]
+[assembly: AssemblyInformationalVersion("1.6.0-beta.2")]
 [assembly: AssemblyProduct("LARP Horizonte")]
 [assembly: AssemblyTitle("LARP Horizonte")]
 
@@ -40,6 +40,7 @@ internal sealed class Launcher : Form
         internal readonly Dictionary<string,string> Graphics = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         internal string Folder;
         internal string Xess;
+        internal bool? UseOpti;
         internal int? ConsoleIndex;
     }
     readonly Dictionary<string,Draft> drafts = new Dictionary<string,Draft>(StringComparer.OrdinalIgnoreCase);
@@ -53,6 +54,7 @@ internal sealed class Launcher : Form
     static readonly string[] GeForceGenerators = { "default", "fsr", "mvfg", "dlss" };
     string Settings { get { return Path.Combine(Profiles.ProfileDir(root), "settings.ini"); } }
     string Prefs { get { return Path.Combine(home, "launcher.ini"); } }
+    string OptiIni { get { return Path.Combine(root,"bin","OptiScaler.ini"); } }
 
     internal Launcher(string directory)
     {
@@ -91,8 +93,8 @@ internal sealed class Launcher : Form
         StyleButton(right,defaults,"Restaurar perfil",16,126,168,36,false);
         defaults.Click += delegate {
             scaler.SelectedIndex=0; mode.SelectedIndex=0; generator.SelectedIndex=0; console.SelectedIndex=0;
-            draft.Graphics["upscaler"]="dlss";
-            if (Amd) draft.Xess="off";
+            if (Amd) { draft.UseOpti=true; draft.Xess="off"; }
+            else draft.Graphics["upscaler"]="dlss";
             draft.Graphics["upscaler_mode"]="quality";
             draft.Graphics["frame_generation"]="off"; draft.Graphics["frame_generator"]="default";
             status.Text=Installed() ? "Perfil padrão selecionado. Clique em Jogar para aplicar." : "Perfil padrão selecionado. Instale o LARP para continuar.";
@@ -140,7 +142,8 @@ internal sealed class Launcher : Form
         console.SetOptions("Series S","Series X");
         scaler.SelectionChanged += delegate {
             if (binding) return;
-            if (scaler.Controls[scaler.SelectedIndex].Text==Custom) draft.Graphics.Remove("upscaler");
+            if (Amd) draft.UseOpti=scaler.SelectedIndex==0;
+            else if (scaler.Controls[scaler.SelectedIndex].Text==Custom) draft.Graphics.Remove("upscaler");
             else draft.Graphics["upscaler"]=scaler.SelectedIndex==0 ? "dlss" : "fsr";
         };
         mode.SelectedIndexChanged += delegate {
@@ -236,7 +239,12 @@ internal sealed class Launcher : Form
             string sr=Value(ini,"upscaler","dlss");
             var scaleKeys=new[]{"dlss","fsr"};
             var scales=Amd ? new[]{"FSR via OptiScaler","FSR do LARP"} : new[]{"NVIDIA DLSS","AMD FSR"};
-            LoadPills(scaler,scales,Array.IndexOf(scaleKeys,sr),sr);
+            int provider=Amd ? ((draft.UseOpti ?? Profiles.UsesOptiScaler(OptiIni)) ? 0 : 1) : Array.IndexOf(scaleKeys,sr);
+            LoadPills(scaler,scales,provider,sr);
+            if (Amd) {
+                tips.SetToolTip(scaler.Controls[0],"O F10 mostra FSR. Durante a partida, Insert abre o painel do OptiScaler.");
+                tips.SetToolTip(scaler.Controls[1],"O LARP processa a imagem com seu próprio FSR.");
+            }
             scaler.Enabled=scaler.Controls.Count>1;
             string quality=Value(ini,"upscaler_mode","quality");
             int q=Array.IndexOf(QualityKeys,quality);
@@ -381,6 +389,10 @@ internal sealed class Launcher : Form
                 SaveImport.Recover(root);
                 var folder=Path.GetFullPath(GameFolder);
                 Profiles.AtomicText(Path.Combine(root,"game-dir.txt"),folder+Environment.NewLine,true);
+                if (Amd) {
+                    Profiles.SetRadeonScaler(OptiIni,scaler.SelectedIndex==0);
+                    draft.Graphics["upscaler"]="fsr";
+                }
                 Profiles.Update(Settings,draft.Graphics);
                 if (Amd && draft.Xess!=null)
                     Profiles.Update(Path.Combine(root,"options.ini"),new Dictionary<string,string> {{"xess_fg",draft.Xess}});
