@@ -31,6 +31,12 @@ try {
         $dll = [IO.Path]::Combine($root,'bin',$name)
         $hash = (Get-FileHash -LiteralPath $dll).Hash
         $ini = [IO.Path]::Combine($root,'data\7952987A\settings.ini')
+        if ($ch -eq 'AMD') {
+            $exe46 = [IO.Path]::Combine($root,'bin','larp.exe')
+            if ((Get-FileHash -LiteralPath $exe46).Hash -ne 'E3228BD244FFE25FF3ACF80984E7A6140F2FB558211D33F1FDEC8962F624F406' -or
+                [IO.File]::ReadAllText([IO.Path]::Combine($root,'options.ini')) -notmatch '(?m)^xess_fg = off\s*$' -or
+                [IO.File]::ReadAllText($ini) -notmatch '(?m)^upscaler = dlss\s*$') { throw 'Wrong AMD runtime or defaults' }
+        }
         $progress = [IO.Path]::Combine($root,'data\7952987A\saves\fixture')
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($progress))
         [IO.File]::WriteAllText($progress,'keep')
@@ -48,6 +54,15 @@ try {
         if ($LASTEXITCODE) { throw "Launch script failed for $ch" }
         $argsSeen = [IO.File]::ReadAllLines([IO.Path]::Combine($root,'logs','play.log'))
         if ($argsSeen -notcontains $gameExe -or $argsSeen -notcontains 'series-s') { throw "Incorrect arguments for $ch" }
+        if ($ch -eq 'AMD') {
+            $settings46=[IO.File]::ReadAllText($ini)
+            if (!$settings46.Contains('manual_mip_bias = 1') -or !$settings46.Contains('global_illumination_quality = medium')) {
+                throw 'Series S defaults overwrote settings on a path containing brackets'
+            }
+            & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $script
+            $argsX = [IO.File]::ReadAllLines([IO.Path]::Combine($root,'logs','play.log'))
+            if ($LASTEXITCODE -or $argsX -notcontains $gameExe -or $argsX -contains 'series-s') { throw 'Incorrect Series X launch' }
+        }
     }
     Write-Host 'PASS official packages, missing/empty DLL repair, preserved saves and settings, literal paths.'
 } finally {

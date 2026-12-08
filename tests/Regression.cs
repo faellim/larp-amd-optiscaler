@@ -121,11 +121,40 @@ internal static class Regression
         }
     }
 
+    static void TestRadeon46(string temp) {
+        string old=Path.Combine(temp,@"install\Larp");
+        string root=Path.Combine(temp,@"install-amd-4.6\Larp");
+        string game=Path.Combine(temp,"jogo [atual] ç");
+        Write(Path.Combine(old,"BUILD.txt"),"LARP v1.2.3-amd.2 - Windows (AMD Radeon)");
+        Write(Path.Combine(old,"game-dir.txt"),game);
+        Write(Path.Combine(temp,"launcher.ini"),"gpu_series = radeon");
+        foreach (string name in new[]{"larp.exe","dxgi.dll","OptiScaler.ini","amd_fidelityfx_dx12.dll",
+            "amd_fidelityfx_upscaler_dx12.dll","amd_fidelityfx_framegeneration_dx12.dll",@"D3D12_Optiscaler\D3D12Core.dll",
+            @"D3D12\D3D12Core.dll",@"fsr\amd_fidelityfx_loader_dx12.dll",@"fsr\amd_fidelityfx_framegeneration_dx12.dll",
+            @"fsr\amd_fidelityfx_upscaler_dx12.dll"}) Write(Path.Combine(root,"bin",name),"fixture");
+        Write(Path.Combine(root,@"bin\launch.ps1"),"param([switch]$SeriesS)\r\nexit 0");
+        Write(Path.Combine(root,"BUILD.txt"),"larp.exe built from github.com/iceboerg00/larp-amd, tag amd-4.6, commit d9a350d");
+        string options=Path.Combine(root,"options.ini"), settings=Path.Combine(root,@"data\7952987A\settings.ini");
+        Write(options,"xess_fg = off\r\nwave_lanes = default\r\n");
+        Write(settings,"upscaler = dlss\r\nupscaler_mode = quality\r\nframe_generation = off\r\n");
+        using (window=(Form)Activator.CreateInstance(launcher,Instance,null,new object[]{temp},null)) {
+            window.Opacity=0;window.ShowInTaskbar=false;window.Show();Application.DoEvents();
+            Check(Field<string>("root")==root && Field<TextBox>("game").Text==game,"separate 4.6 install and previous game folder");
+            Check(!Field<ComboBox>("mode").Items.Contains("Ultra qualidade") && Pill("generator",2).Text=="XeSS","4.6 supported controls");
+            Pill("generator",2).PerformClick();Play();
+            Check(File.ReadAllText(options).Contains("xess_fg = 2") && File.ReadAllText(settings).Contains("frame_generation = off") && Pill("generator",2).Checked,"XeSS 2x");
+            Pill("generator",1).PerformClick();Play();
+            Check(File.ReadAllText(options).Contains("xess_fg = off") && File.ReadAllText(settings).Contains("frame_generator = fsr") && File.ReadAllText(settings).Contains("frame_generation = 2x"),"FSR 2x");
+            Pill("generator",0).PerformClick();Play();
+            Check(File.ReadAllText(settings).Contains("frame_generation = off") && File.ReadAllText(options).Contains("wave_lanes = default"),"4.6 off");
+        }
+    }
+
     [STAThread] static int Main(string[] args) {
         try {
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             var assembly=Assembly.LoadFrom(args[0]);launcher=assembly.GetType("Launcher");importer=assembly.GetType("SaveImport");
-            TestSaves(args[1]);TestForm(args[1]);
+            TestSaves(args[1]);TestForm(args[1]);TestRadeon46(args[1]);
             Console.WriteLine("PASS saves, crash recovery, F10, drafts, hardware limits, folder state and repair detection");
             return 0;
         } catch(Exception e) { Console.Error.WriteLine(e);return 1; }

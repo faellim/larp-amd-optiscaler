@@ -5,8 +5,14 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+function Get-ArchiveHash($path) {
+    $algorithm = [Security.Cryptography.SHA256]::Create()
+    $stream = [IO.File]::OpenRead($path)
+    try { [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-', '') }
+    finally { $stream.Dispose(); $algorithm.Dispose() }
+}
 if (-not $Destination) {
-    $folder = if ($Channel -eq 'RTX') { 'install-rtx' } else { 'install' }
+    $folder = if ($Channel -eq 'RTX') { 'install-rtx' } else { 'install-amd-4.6' }
     $Destination = Join-Path $PSScriptRoot $folder
 }
 $destinationPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination)
@@ -16,11 +22,14 @@ if ($RepairRoot) {
     $destinationPath = [IO.Path]::GetDirectoryName($target)
     $build = [IO.Path]::Combine($target,'BUILD.txt')
     if ([IO.File]::Exists($build)) {
-        $version = if ($Channel -eq 'AMD') { 'v1.2.3-amd.2' } else { 'v1.2.4' }
+        $pattern = if ($Channel -eq 'AMD') { 'github\.com/iceboerg00/larp-amd, tag amd-4\.6,' } else { 'v1\.2\.4(?:\s|$)' }
         $line = [IO.File]::ReadLines($build) | Select-Object -First 1
-        if ($line -notmatch ([regex]::Escape($version) + '(?:\s|$)')) {
+        if ($line -notmatch $pattern) {
             throw "Esta instalacao pertence a outra versao: $line. Instale este perfil em uma pasta propria."
         }
+    } elseif ($Channel -eq 'AMD' -and [IO.File]::Exists([IO.Path]::Combine($target,'bin','larp.exe'))) {
+        $exe = [IO.FileInfo]::new([IO.Path]::Combine($target,'bin','larp.exe'))
+        if ($exe.Length -gt 0 -and (Get-ArchiveHash $exe.FullName) -ne 'E3228BD244FFE25FF3ACF80984E7A6140F2FB558211D33F1FDEC8962F624F406') { throw 'O executavel existente nao pertence ao AMD 4.6.' }
     }
 } elseif (Test-Path -LiteralPath $target) {
     throw "A pasta $target ja existe. Escolha outro destino."
@@ -30,11 +39,7 @@ function Get-VerifiedArchive($url, $path, $sha256) {
     & curl.exe --fail --location --silent --show-error --retry 2 --output $path $url
     if ($LASTEXITCODE -ne 0) { throw "Falha ao baixar $url" }
     [Console]::WriteLine("PHASE verify")
-    $algorithm = [Security.Cryptography.SHA256]::Create()
-    $stream = [IO.File]::OpenRead($path)
-    try { $actual = [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-', '') }
-    finally { $stream.Dispose(); $algorithm.Dispose() }
-    if ($actual -ne $sha256) {
+    if ((Get-ArchiveHash $path) -ne $sha256) {
         throw "SHA-256 invalido para $(Split-Path -Leaf $path)."
     }
 }
@@ -54,8 +59,8 @@ try {
     if ($Channel -eq 'RTX') {
         Get-VerifiedArchive 'https://github.com/larpcity/larp/releases/download/v1.2.4/larp-v1.2.4-windows-FULL.zip' $larpArchive 'fedad17e1312dbd43ced5534c3f766c4b52fd7abc42a477ed6ff1cb60e022f67'
     } else {
-        Write-Host 'Baixando LARP v1.2.3-amd.2 e OptiScaler v0.9.5...'
-        Get-VerifiedArchive 'https://github.com/larpcity/larp/releases/download/v1.2.3-amd.2/larp-v1.2.3-amd.2-windows-amd-FULL.zip' $larpArchive 'DD933DB411AED5E8D1D5C81EFF6D22751005BE16C0721B240B7400E663DE090B'
+        Write-Host 'Baixando LARP AMD 4.6 de iceboerg00 e OptiScaler v0.9.5...'
+        Get-VerifiedArchive 'https://github.com/iceboerg00/larp-amd/releases/download/amd-4.6/larp-amd-4.6.zip' $larpArchive 'A8F9C2B57D41147A440CC2AA4217C815F78DD9D48D56D27DA0259304F5351A1B'
         [Console]::WriteLine("PHASE opti")
         Get-VerifiedArchive 'https://github.com/optiscaler/OptiScaler/releases/download/v0.9.5/Optiscaler_0.9.5-final.20261116.7z' $optiArchive '77E3ED76BED04E1FB32BACB5A72799FF172F3DA22ED5231C0CF3E84FE6761662'
     }
@@ -63,12 +68,17 @@ try {
     New-Item -ItemType Directory -Path $larpExtracted | Out-Null
     & tar.exe -xf $larpArchive -C $larpExtracted
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao extrair o ZIP do LARP.' }
-    $larp = Join-Path $larpExtracted 'Larp'
+    $larp = if ($Channel -eq 'AMD') { $larpExtracted } else { Join-Path $larpExtracted 'Larp' }
     $bin = Join-Path $larp 'bin'
     if (-not (Test-Path -LiteralPath (Join-Path $bin 'larp.exe') -PathType Leaf)) {
         throw 'O pacote oficial nao contem Larp\bin\larp.exe no caminho esperado.'
     }
     if ($Channel -eq 'AMD') {
+        # Let the Horizonte profile control generation. The fork otherwise forces XeSS 2x even when F10 says off.
+        $options = Join-Path $larp 'options.ini'
+        $optionsText = [IO.File]::ReadAllText($options)
+        if ($optionsText -notmatch '(?m)^xess_fg = 2\r?$') { throw 'Opcao XeSS inesperada no pacote AMD.' }
+        [IO.File]::WriteAllText($options, $optionsText.Replace('xess_fg = 2','xess_fg = off'))
         New-Item -ItemType Directory -Path $optiExtracted | Out-Null
         & tar.exe -xf $optiArchive -C $optiExtracted
         if ($LASTEXITCODE -ne 0) { throw 'Falha ao extrair o arquivo 7z do OptiScaler com tar.exe.' }
@@ -93,7 +103,8 @@ try {
     }
     $settings = Join-Path $larp 'data\7952987A'
     New-Item -ItemType Directory -Force -Path $settings | Out-Null
-    [string[]]$defaults = if ($Channel -eq 'AMD') { @('upscaler = default', 'antilag2 = on') } else { @('upscaler = dlss') }
+    [string[]]$defaults = @('upscaler = dlss')
+    if ($Channel -eq 'AMD') { $defaults += 'antilag2 = on' }
     ($defaults + @('upscaler_mode = quality', 'frame_generation = off')) |
         Set-Content -LiteralPath (Join-Path $settings 'settings.ini') -Encoding ascii
 
@@ -103,6 +114,7 @@ try {
         # the same volume, and no user data tree is traversed or replaced.
         $files = @([IO.Directory]::EnumerateFiles($bin,'*',[IO.SearchOption]::AllDirectories))
         $files += [IO.Path]::Combine($larp,'BUILD.txt')
+        if ($Channel -eq 'AMD') { $files += [IO.Path]::Combine($larp,'options.ini') }
         foreach ($source in $files) {
             $to = [IO.Path]::Combine($target,$source.Substring($larp.Length+1))
             $parent = [IO.DirectoryInfo]::new([IO.Path]::GetDirectoryName($to))

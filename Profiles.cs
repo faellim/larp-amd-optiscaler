@@ -38,6 +38,10 @@ internal static class Profiles
     }
     internal static readonly string[] Modes = { "Qualidade", "Ultra qualidade", "Equilibrado", "Desempenho", "Nativo" };
     internal static readonly string[] ModeKeys = { "quality", "ultra quality", "balanced", "performance", "native" };
+    internal static readonly string[] RadeonModes = { "Qualidade", "Equilibrado", "Desempenho", "Ultra desempenho", "Nativo" };
+    internal static readonly string[] RadeonModeKeys = { "quality", "balanced", "performance", "ultra performance", "native" };
+    internal const string RadeonFolder = "install-amd-4.6";
+    internal const string RadeonBuild = "github.com/iceboerg00/larp-amd, tag amd-4.6,";
 
     static int DetectSeries()
     {
@@ -59,7 +63,7 @@ internal static class Profiles
     internal static int MaxFactor(string generator, int family)
     {
         if (generator == "mvfg") return 6;
-        if (generator == "fsr") return 2;
+        if (generator == "fsr" || generator == "xess") return 2;
         if (generator == "dlss" && family >= 2) return family == 3 ? 4 : 2;
         return 1;
     }
@@ -78,10 +82,10 @@ internal static class Profiles
         if (File.Exists(build)) {
             var line = File.ReadLines(build).FirstOrDefault() ?? "";
             bool amd = line.IndexOf("AMD", StringComparison.OrdinalIgnoreCase) >= 0;
-            if ((family == 0 && amd) || (family != 0 && !amd))
+            if ((family == 0 && line.Contains(RadeonBuild)) || (family != 0 && !amd))
                 return home;
         }
-        return Path.Combine(home, family == 0 ? "install" : "install-rtx", "Larp");
+        return Path.Combine(home, family == 0 ? RadeonFolder : "install-rtx", "Larp");
     }
 
     internal static Dictionary<string,string> Read(string path)
